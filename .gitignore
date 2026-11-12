@@ -24,3 +24,6 @@ __pycache__/
 
 # 本机验收用 Python 虚拟环境
 .venv-acceptance/
+
+# Local ACL recovery backups; never include in registry packages.
+/artifacts/acl-recovery/

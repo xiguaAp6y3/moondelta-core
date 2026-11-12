@@ -1,0 +1,4 @@
+import {
+  "xiguaAp6y3/moondelta-core" @delta,
+}
+options("is-main": true)

@@ -6,7 +6,7 @@ A Delta Lake transaction-log and Parquet table-format implementation in MoonBit.
 
 The project targets a deliberately bounded subset of the Delta Transaction Log Protocol: reader version 1 and writer version 2 for tables whose required features and physical types are supported here. Fixture-based interoperability with delta-rs and DuckDB is evidence for those fixtures, not a claim of complete compatibility with every standard Delta table.
 
-The latest registry release is **0.3.1**. The current source tree is **0.4.0** and has not yet been published to mooncakes.io; installing the registry package does not install the transaction work described below. See the [Chinese project proposal](申报书.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
+The latest registry release is **0.4.0**, published on November 12, 2026. A clean consumer project installed the registry package and verified native table creation, transactional append, snapshot reopening, and content readback. See the [publication evidence](artifacts/acceptance/mooncakes-0.4.0/README.md). See the [Chinese project proposal](申报书.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
 
 ## Current Status
 
@@ -34,13 +34,13 @@ Evidence and exact environment details: [`artifacts/acceptance/powerloss/ci-2026
 
 Requirements: the MoonBit toolchain (`moon` and `moonc`).
 
-Install the latest published package (0.3.1):
+Install the published 0.4.0 package:
 
 ```bash
-moon add xiguaAp6y3/moondelta-core
+moon add xiguaAp6y3/moondelta-core@0.4.0
 ```
 
-To use the current 0.4.0 source tree, build from the repository instead:
+To run the CLI examples from a repository checkout:
 
 ```bash
 moon check --target native

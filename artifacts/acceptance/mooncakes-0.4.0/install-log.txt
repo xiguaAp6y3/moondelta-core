@@ -1,0 +1,4 @@
+Registry index updated successfully
+Symbols updated successfully
+Downloading xiguaAp6y3/moondelta-core@0.4.0
+Using cached moonbitlang/x@0.5.5

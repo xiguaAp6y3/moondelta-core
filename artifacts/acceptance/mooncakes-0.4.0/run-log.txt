@@ -1,0 +1,2 @@
+Warning: Duplicate alias `delta` at "\\?\E:\Project\Moonbit Hackson\P1 RE\_build\verify-registry-0.4.0\.mooncakes\xiguaAp6y3\moondelta-core\src\cmd\delta\moon.pkg". "test-import" will automatically add "import" and current package as dependency so you don't need to add it manually. If you're test-importing a dependency with the same default alias as your current package, considering give it a different alias than the current package. Violating import: `xiguaAp6y3/moondelta-core`
+ok: registry 0.4.0 v0->v1 rows=1 id=7 txn_id_length=32
