@@ -6,11 +6,11 @@ A Delta Lake transaction-log and Parquet table-format implementation in MoonBit.
 
 The project targets a deliberately bounded subset of the Delta Transaction Log Protocol: reader version 1 and writer version 2 for tables whose required features and physical types are supported here. Fixture-based interoperability with delta-rs and DuckDB is evidence for those fixtures, not a claim of complete compatibility with every standard Delta table.
 
-The latest registry release is **0.4.0**, published on November 12, 2026. A clean consumer project installed the registry package and verified native table creation, transactional append, snapshot reopening, and content readback. See the [publication evidence](artifacts/acceptance/mooncakes-0.4.0/README.md). See the [Chinese project proposal](申报书.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
+The latest registry release is **0.4.0**, published on November 12, 2026. A clean consumer project installed the registry package and verified native table creation, transactional append, snapshot reopening, and content readback. See the [publication evidence](artifacts/acceptance/mooncakes-0.4.0/README.md). Since that release, the repository source tree has been updated for `moonc >= 1.0.0-rc1` (zero errors and zero warnings locally; not yet re-published to mooncakes.io). See the [Chinese project proposal](申报书.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
 
 ## Current Status
 
-The 0.4.0 source tree includes:
+The current source tree (built on the 0.4.0 baseline with `moonc >= 1.0.0-rc1` compatibility updates) includes:
 
 - Delta JSON log replay for supported actions, snapshots, history, time travel, partition filtering, and scalar `min`/`max` file pruning.
 - Flat and nested (`struct`, standard three-level `list`, and `map`) Parquet reads and writes for the supported primitive types, including null and empty nested values.
@@ -20,7 +20,7 @@ The 0.4.0 source tree includes:
 - A dry-run-first recovery API. Automatic cleanup is restricted to explicitly managed tables and files whose transaction ownership and lack of historical references can be established.
 - POSIX `flock` and Windows `LockFileEx` maintenance locks. The lock primitives have same-process multithread contention tests; concurrent full write workflows from multiple threads in one process are outside the support contract. Callers must serialize writes to the same table.
 
-The latest general CI run passed both Linux and Windows jobs: [run 43178199048](https://github.com/xiguaAp6y3/moondelta-core/actions/runs/43178199048). The Linux suite includes transaction races, verifier negative cases, same-process POSIX lock contention, and recovery interrupted at cleanup boundaries. Windows CI validates the Windows transaction and recovery contract, not power-loss durability.
+The latest recorded general CI run on the 0.4.0 baseline (`5acf66c`) passed both Linux and Windows jobs: [run 43178199048](https://github.com/xiguaAp6y3/moondelta-core/actions/runs/43178199048). Remote CI has not yet been re-run on the local `moonc >= 1.0.0-rc1` compatibility commits. On `2026-11-27`, local verification on Windows (`moon 0.1.20261126`, `moonc v1.0.0-rc1+3c0520448`, `moonrun 0.1.20261126`) passed `moon check --target native/js/wasm --deny-warn` (0 errors, 0 warnings), `moon fmt --check`, `moon test --target native` (56/56), native builds for the CLI and examples, CLI/example smoke runs, `artifacts/acceptance/powerloss/selfcheck.py`, and `artifacts/acceptance/test_transactions_windows.py`. Dual-engine verifier scripts (`test_verifier.py`, `check_verifier_gaps_closed.py`) require `deltalake` and `pyarrow`, which are not installed in the local Windows Python environment. Windows CI validates the Windows transaction and recovery contract, not power-loss durability.
 
 ## Power-Loss Model Evidence
 
@@ -32,7 +32,7 @@ Evidence and exact environment details: [`artifacts/acceptance/powerloss/ci-2026
 
 ## Quick Start
 
-Requirements: the MoonBit toolchain (`moon` and `moonc`).
+Requirements: the MoonBit toolchain (`moonc >= 1.0.0-rc1` when building from the current repository source; the published `0.4.0` package on `mooncakes.io` was validated with MoonBit `0.1.20261104` and emitted compiler warnings).
 
 Install the published 0.4.0 package:
 
@@ -40,17 +40,24 @@ Install the published 0.4.0 package:
 moon add xiguaAp6y3/moondelta-core@0.4.0
 ```
 
-To run the CLI examples from a repository checkout:
+To run the unit tests, runnable examples, and CLI from a repository checkout:
 
 ```bash
-moon check --target native
+moon check --target native --deny-warn
 moon test --target native
 
+# Runnable example: inspect and read the COVID-19 Delta fixture
+moon run --target native src/examples/read_covid
+
+# CLI subcommands
+moon run --target native src/cmd/delta -- version
 moon run --target native src/cmd/delta -- inspect fixtures/delta/table_a
 moon run --target native src/cmd/delta -- history fixtures/delta/table_a
 moon run --target native src/cmd/delta -- scan fixtures/delta/table_a --where 'id>=60'
 moon run --target native src/cmd/delta -- read fixtures/delta/covid --limit 5
 ```
+
+Additional runnable examples in `src/examples/` cover writing all 11 supported primitive types (`src/examples/write_all_types`), writing nested `struct`/`list`/`map` tables (`src/examples/write_nested`), and fault-injected transaction commit testing (`src/examples/atomic_commit_worker`).
 
 The CLI also provides `create`, `recover`, `query`, and `manage` commands. Recovery is a dry run by default. `manage` explicitly opts a table into the managed cleanup policy.
 
@@ -108,14 +115,23 @@ Full protocol limits and fixture-level comparisons are documented in [the compat
 
 `fixtures/` contains test data only. Sources, licenses, and hashes are listed in [`fixtures/README.md`](fixtures/README.md). The vendored Parquet implementation is based on `mizchi/parquet@0.2.2` and extended under Apache-2.0; details are in [`src/vendor/parquet/NOTICE.md`](src/vendor/parquet/NOTICE.md) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
+## Repository Structure
+
+- `src/`: Core Delta Lake kernel (`actions.mbt`, `log.mbt`, `snapshot.mbt`, `checkpoint.mbt`, `scan.mbt`, `schema.mbt`, `read.mbt`, `shred.mbt`, `write.mbt`, `writenested.mbt`, `txn.mbt`, `recover.mbt`, `atomic_file.mbt`, `atomic_file_native.c`, `powerloss_probe.c`, `sha256.mbt`, `types.mbt`, `json_util.mbt`, and `delta_wbtest.mbt`).
+- `src/vendor/parquet/`: Vendored and extended Apache-2.0 Parquet codec (based on `mizchi/parquet@0.2.2`; see [`src/vendor/parquet/NOTICE.md`](src/vendor/parquet/NOTICE.md)).
+- `src/cmd/delta/`: CLI executable (`inspect`, `history`, `scan`, `read`, `create`, `recover`, `query`, `manage`, `version`).
+- `src/examples/`: Runnable examples (`read_covid`, `write_all_types`, `write_nested`, `interop_flat_writer`, `atomic_commit_worker`).
+- `fixtures/` & `artifacts/`: Protocol/interoperability fixtures and acceptance evidence.
+- `docs/`: Detailed Chinese design, roadmap, compatibility, and test documentation.
+
 ## Development and Documentation
 
 ```bash
-moon check --target native
-moon check --target js
-moon check --target wasm
+moon check --target native --deny-warn
+moon check --target js --deny-warn
+moon check --target wasm --deny-warn
+moon fmt --check
 moon test --target native
-moon fmt
 ```
 
 CI is configured in [`.github/workflows/ci.yml`](.github/workflows/ci.yml). The manually triggered S5 model matrix is in [`.github/workflows/s5-powerloss.yml`](.github/workflows/s5-powerloss.yml).

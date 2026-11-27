@@ -2,6 +2,15 @@
 
 本项目遵循语义化版本；格式参考 Keep a Changelog。
 
+## [Unreleased]
+
+### Changed
+
+- `moonc >= 1.0.0-rc1` 工具链兼容与零警告清理（2026-11-27 本地验证基线：`moon 0.1.20261126` / `moonc v1.0.0-rc1+3c0520448` / `moonrun 0.1.20261126`；当前 `mooncakes.io` 已发布版本仍为 `0.4.0`，以下兼容更新位于本地仓库源码，尚未重新发布或重跑远端 GitHub Actions）：
+  - 核心包与 CLI/示例（`src/`）：移除 `src/moon.pkg` 未使用的 `moonbitlang/core/env` 导入，将 `src/cmd/delta/moon.pkg` 与 `src/cmd/delta/main.mbt` 中的包别名改为 `@moondelta` 以消除重复别名警告；迁移 `derive(...)` → `#derive(...)`、`not(...)` → `!expr`、`base=10` → `radix=10`、`.substring(...)` → 切片、`.to_string()` → `.to_owned()`、`Map::new()` → `{}`；收敛 `RecoverySink`/`ReplayState`/`TxnIntent`/`NestWriteCtx`/`TxnFault` 为 `priv`（`src/pkg.generated.mbti` 仅移除此 5 个内部类型，公开 API 不变）；修复 `src/txn.mbt` 中 `final` 保留字命名、`src/atomic_file.mbt` target 条件门控与 `#warnings` 注解、以及 `src/delta_wbtest.mbt` 未使用绑定与字符串插值，并执行 `moon fmt`
+  - Vendored Parquet（`src/vendor/parquet/`）：移除 `moon.pkg` 未使用导入并对 `moonbitlang/x/fs` 按目标平台门控，迁移 `#derive(...)`，移除未使用的私有函数（`decode_delta_binary_packed`、`build_rows`、`collect_write_leaves`）与 `writer.mbt` 不可达分支，执行 `moon fmt`（详见 `src/vendor/parquet/NOTICE.md` 第 4 项）
+  - 验证与文档：`moon check --target native/js/wasm --deny-warn`、`moon fmt --check` 均为 0 errors / 0 warnings，`moon test --target native` 56/56 通过，5 个 native 二进制构建、CLI/示例冒烟、`selfcheck.py` 与 `test_transactions_windows.py` 本地通过（`test_verifier.py` 与 `check_verifier_gaps_closed.py` 需 `deltalake`/`pyarrow`，本机 Windows Python 未安装）；同步更新 `申报书.md`、`README.md`、`CHANGELOG.md`、`THIRD_PARTY_NOTICES.md` 与 `docs/测试说明.md`
+
 ## [0.4.0] - 2026-11-12
 
 已通过 MoonBit CLI 发布到 mooncakes.io（Server 200 OK）；Native 56/56 测试通过，空工程安装与读写验证见 `artifacts/acceptance/mooncakes-0.4.0/`。
