@@ -1,7 +1,10 @@
 import {
-  "moonbitlang/core/bench",
   "moonbitlang/core/debug",
   "moonbitlang/core/encoding/utf8",
+}
+
+#cfg(any(target="native", target="wasm", target="wasm-gc"))
+import {
   "moonbitlang/x/fs",
 }
 

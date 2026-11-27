@@ -1,7 +1,8 @@
 ///|
 /// 平台维护锁忙错误码（POSIX `EWOULDBLOCK` 与 Windows `LOCKFILE_FAIL_IMMEDIATELY`
 /// 都在 C 层归一化为 `-11`）。
-const LOCK_BUSY_CODE : Int = 11
+#cfg(target="native")
+const LOCK_BUSY_CODE : Int32 = 11
 
 ///|
 /// 旧版“目标路径 + 随机临时名”的原子发布入口。保留给 create/append 之外
@@ -11,8 +12,8 @@ const LOCK_BUSY_CODE : Int = 11
 extern "C" fn atomic_write_ffi(
   path : String,
   content : Bytes,
-  length : Int,
-) -> Int = "moondelta_atomic_write"
+  length : Int32,
+) -> Int32 = "moondelta_atomic_write"
 
 ///|
 #cfg(all(target="native", not(platform="windows")))
@@ -20,13 +21,13 @@ extern "C" fn atomic_write_ffi(
 extern "C" fn atomic_write_ffi(
   path : Bytes,
   content : Bytes,
-  length : Int,
-) -> Int = "moondelta_atomic_write"
+  length : Int32,
+) -> Int32 = "moondelta_atomic_write"
 
 ///|
 #cfg(all(target="native", not(platform="windows")))
 #borrow(path)
-extern "C" fn sync_parent_ffi(path : Bytes) -> Int = "moondelta_sync_parent"
+extern "C" fn sync_parent_ffi(path : Bytes) -> Int32 = "moondelta_sync_parent"
 
 ///|
 /// 以 intent 预先记录的临时路径发布：排他创建临时文件 → 写完整 → 文件 fsync
@@ -43,14 +44,14 @@ extern "C" fn publish_pinned_ffi(
   temp : Bytes,
   final_path : Bytes,
   content : Bytes,
-  length : Int,
+  length : Int32,
   phase : Bytes,
-) -> Int = "moondelta_publish_pinned"
+) -> Int32 = "moondelta_publish_pinned"
 
 ///|
 #cfg(target="native")
 #borrow(path)
-extern "C" fn sync_file_ffi(path : Bytes) -> Int = "moondelta_sync_file"
+extern "C" fn sync_file_ffi(path : Bytes) -> Int32 = "moondelta_sync_file"
 
 ///|
 #cfg(target="native")
@@ -60,32 +61,31 @@ extern "C" fn file_size_ffi(path : Bytes) -> Int64 = "moondelta_file_size"
 ///|
 #cfg(target="native")
 #borrow(path)
-extern "C" fn is_symlink_ffi(path : Bytes) -> Int = "moondelta_is_symlink"
+extern "C" fn is_symlink_ffi(path : Bytes) -> Int32 = "moondelta_is_symlink"
 
 ///|
 /// unlink 并同步父目录；返回 0 成功、1 文件不存在（幂等）、其余为 -errno。
 #cfg(target="native")
 #borrow(path)
-extern "C" fn unlink_sync_ffi(path : Bytes) -> Int = "moondelta_unlink_sync"
+extern "C" fn unlink_sync_ffi(path : Bytes) -> Int32 = "moondelta_unlink_sync"
 
 ///|
 #cfg(target="native")
 #borrow(out)
-extern "C" fn random_hex_ffi(out : Bytes, byte_length : Int) -> Int =
-  "moondelta_random_hex"
+extern "C" fn random_hex_ffi(out : Bytes, byte_length : Int32) -> Int32 = "moondelta_random_hex"
 
 ///|
 /// 表级维护锁。mode：0=共享阻塞，1=独占阻塞，2=独占非阻塞。
 #cfg(target="native")
 #borrow(root)
-extern "C" fn lock_table_ffi(root : Bytes, mode : Int) -> Int =
-  "moondelta_lock_table"
+extern "C" fn lock_table_ffi(root : Bytes, mode : Int32) -> Int32 = "moondelta_lock_table"
 
 ///|
 #cfg(target="native")
-extern "C" fn unlock_table_ffi(handle : Int) -> Int = "moondelta_unlock_table"
+extern "C" fn unlock_table_ffi(handle : Int32) -> Int32 = "moondelta_unlock_table"
 
 ///|
+#cfg(target="native")
 fn c_path(path : String) -> Bytes {
   @utf8.encode(path) + Bytes::make(1, 0)
 }
@@ -114,7 +114,11 @@ fn atomic_write_file(path : String, content : Bytes) -> Unit raise DeltaError {
     }
     if result < -1 {
       raise DeltaError::PublishOutcomeUnknown(
-        "", -1, path, "legacy-publish-directory-sync", -result - 1,
+        "",
+        -1,
+        path,
+        "legacy-publish-directory-sync",
+        -result - 1,
       )
     }
     raise DeltaError::IoError(
@@ -124,7 +128,7 @@ fn atomic_write_file(path : String, content : Bytes) -> Unit raise DeltaError {
 }
 
 ///|
-#cfg(not(any(target="native", target="llvm")))
+#cfg(not(target="native"))
 fn atomic_write_file(_path : String, _content : Bytes) -> Unit raise DeltaError {
   raise DeltaError::Unsupported(
     "atomic Delta writes currently require the native filesystem backend",
@@ -203,6 +207,7 @@ fn sync_file_checked(path : String) -> Unit raise DeltaError {
 
 ///|
 #cfg(not(target="native"))
+#warnings("-unused_error_type")
 fn sync_file_checked(_path : String) -> Unit raise DeltaError {
   ()
 }
@@ -221,6 +226,7 @@ fn file_size_checked(path : String) -> Int64 raise DeltaError {
 
 ///|
 #cfg(not(target="native"))
+#warnings("-unused_error_type")
 fn file_size_checked(_path : String) -> Int64 raise DeltaError {
   0L
 }
@@ -239,6 +245,7 @@ fn is_symlink_checked(path : String) -> Bool raise DeltaError {
 
 ///|
 #cfg(not(target="native"))
+#warnings("-unused_error_type")
 fn is_symlink_checked(_path : String) -> Bool raise DeltaError {
   false
 }
@@ -261,6 +268,7 @@ fn unlink_synced(path : String) -> Bool raise DeltaError {
 
 ///|
 #cfg(not(target="native"))
+#warnings("-unused_error_type")
 fn unlink_synced(_path : String) -> Bool raise DeltaError {
   false
 }
@@ -295,7 +303,7 @@ fn random_txn_id() -> String raise DeltaError {
 
 ///|
 #cfg(target="native")
-fn acquire_table_lock(root : String, mode : Int) -> Int raise DeltaError {
+fn acquire_table_lock(root : String, mode : Int32) -> Int32 raise DeltaError {
   let _ = ensure_dir(root)
   let handle = lock_table_ffi(c_path(root), mode)
   if handle < 0 {
@@ -309,14 +317,14 @@ fn acquire_table_lock(root : String, mode : Int) -> Int raise DeltaError {
 ///|
 /// 取得 writer 共享锁（阻塞）。多个 writer 仍通过 put-if-absent 竞争版本。
 #cfg(target="native")
-fn acquire_shared_lock(root : String) -> Int raise DeltaError {
+fn acquire_shared_lock(root : String) -> Int32 raise DeltaError {
   acquire_table_lock(root, 0)
 }
 
 ///|
 /// 尝试一次非阻塞独占锁；锁忙返回 None，不等待。
 #cfg(target="native")
-fn try_acquire_exclusive_lock(root : String) -> Int? raise DeltaError {
+fn try_acquire_exclusive_lock(root : String) -> Int32? raise DeltaError {
   let handle = lock_table_ffi(c_path(root), 2)
   if handle == -LOCK_BUSY_CODE {
     return None
@@ -331,19 +339,19 @@ fn try_acquire_exclusive_lock(root : String) -> Int? raise DeltaError {
 
 ///|
 #cfg(target="native")
-fn acquire_exclusive_lock(root : String) -> Int raise DeltaError {
+fn acquire_exclusive_lock(root : String) -> Int32 raise DeltaError {
   acquire_table_lock(root, 1)
 }
 
 ///|
 #cfg(target="native")
-fn release_table_lock(handle : Int) -> Unit {
+fn release_table_lock(handle : Int32) -> Unit {
   ignore(unlock_table_ffi(handle))
 }
 
 ///|
 #cfg(not(target="native"))
-fn acquire_shared_lock(_root : String) -> Int raise DeltaError {
+fn acquire_shared_lock(_root : String) -> Int32 raise DeltaError {
   raise DeltaError::Unsupported(
     "table maintenance locks require the native filesystem backend",
   )
@@ -351,7 +359,7 @@ fn acquire_shared_lock(_root : String) -> Int raise DeltaError {
 
 ///|
 #cfg(not(target="native"))
-fn try_acquire_exclusive_lock(_root : String) -> Int? raise DeltaError {
+fn try_acquire_exclusive_lock(_root : String) -> Int32? raise DeltaError {
   raise DeltaError::Unsupported(
     "table maintenance locks require the native filesystem backend",
   )
@@ -359,7 +367,7 @@ fn try_acquire_exclusive_lock(_root : String) -> Int? raise DeltaError {
 
 ///|
 #cfg(not(target="native"))
-fn acquire_exclusive_lock(_root : String) -> Int raise DeltaError {
+fn acquire_exclusive_lock(_root : String) -> Int32 raise DeltaError {
   raise DeltaError::Unsupported(
     "table maintenance locks require the native filesystem backend",
   )
@@ -367,7 +375,7 @@ fn acquire_exclusive_lock(_root : String) -> Int raise DeltaError {
 
 ///|
 #cfg(not(target="native"))
-fn release_table_lock(_handle : Int) -> Unit {
+fn release_table_lock(_handle : Int32) -> Unit {
   ()
 }
 
@@ -384,6 +392,7 @@ fn sync_directory_entry(path : String) -> Unit raise DeltaError {
 
 ///|
 #cfg(any(not(target="native"), platform="windows"))
+#warnings("-unused_error_type")
 fn sync_directory_entry(_path : String) -> Unit raise DeltaError {
   // Windows keeps its existing process-crash guarantee; no directory durability claim.
 }

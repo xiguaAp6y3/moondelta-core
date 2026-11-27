@@ -34,7 +34,7 @@ fn main {
   }
   if mode == "recover" {
     let apply = args.length() >= 4 && args[3] == "1"
-    let report = @delta.recover_table(root, not(apply)) catch {
+    let report = @delta.recover_table(root, !apply) catch {
       err => {
         println("recover failed: \{err}")
         return
@@ -81,7 +81,7 @@ fn main {
     println("missing value")
     return
   }
-  let value = @string.parse_int64(args[3], base=10) catch {
+  let value = @string.parse_int64(args[3], radix=10) catch {
     _ => {
       println("value must be an integer")
       return
@@ -134,7 +134,7 @@ fn main {
   // make every appended row content-unique while keeping the payload size fixed.
   // Defaults to the payload size, which is what every existing caller expects.
   let row_id = if args.length() >= 5 {
-    @string.parse_int64(args[4], base=10) catch {
+    @string.parse_int64(args[4], radix=10) catch {
       _ => {
         println("id must be an integer")
         return
@@ -155,8 +155,24 @@ fn main {
     remaining = remaining - 1
   }
   let columns : Array[@delta.ReadColumn] = [
-    { name: "id", type_: @delta.Int64Type, cells: if mode == "empty" { [] } else { [@delta.CellI64(row_id)] } },
-    { name: "payload", type_: @delta.StringType, cells: if mode == "empty" { [] } else { [@delta.CellStr(payload_builder.to_string())] } },
+    {
+      name: "id",
+      type_: @delta.Int64Type,
+      cells: if mode == "empty" {
+        []
+      } else {
+        [@delta.CellI64(row_id)]
+      },
+    },
+    {
+      name: "payload",
+      type_: @delta.StringType,
+      cells: if mode == "empty" {
+        []
+      } else {
+        [@delta.CellStr(payload_builder.to_string())]
+      },
+    },
   ]
   let (version, txn) = @delta.append_rows_with_txn(root, columns, value) catch {
     err => {

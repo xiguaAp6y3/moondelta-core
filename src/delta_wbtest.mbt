@@ -56,9 +56,7 @@ fn append_error_of(root : String, columns : Array[ReadColumn]) -> String {
 
 ///|
 fn write_new_error_of(path : String, content : String) -> String {
-  let done = write_text_new(path, content) catch {
-    err => return "\{err}"
-  }
+  let done = write_text_new(path, content) catch { err => return "\{err}" }
   ignore(done)
   "unexpectedly overwrote"
 }
@@ -337,21 +335,21 @@ test "read: nested parquet list column is read (list_columns.parquet)" {
 test "checkpoint: truncated log is recovered from checkpoint (not stale replay)" {
   let root = "artifacts/protocol-audit/fixtures/checkpoint-truncated"
   let table = DeltaTable::open(root) catch {
-    err => {
+    _ => {
       fail("open failed")
       return
     }
   }
   // _last_checkpoint / checkpoint 在 v10；JSON 只到 v9 —— 当前版本必须是 10
   let cv = table.current_version() catch {
-    err => {
+    _ => {
       fail("current_version failed")
       return
     }
   }
   assert_eq(cv, 10)
   let snapshot = table.snapshot() catch {
-    err => {
+    _ => {
       fail("snapshot failed")
       return
     }
@@ -361,7 +359,7 @@ test "checkpoint: truncated log is recovered from checkpoint (not stale replay)"
   assert_eq(snapshot.total_rows, 100L)
   // 目标版本 9 仍被 JSON 日志覆盖（0..9 连续）→ 完整回放 90 个文件
   let older = table.snapshot_at(9) catch {
-    err => {
+    _ => {
       fail("snapshot_at(9) failed")
       return
     }
@@ -372,8 +370,10 @@ test "checkpoint: truncated log is recovered from checkpoint (not stale replay)"
 
 ///|
 test "checkpoint: checkpoint-only flat table is readable (100 files)" {
-  let snapshot = DeltaTable::open("artifacts/protocol-audit/fixtures/checkpoint-only").snapshot() catch {
-    err => {
+  let snapshot = DeltaTable::open(
+    "artifacts/protocol-audit/fixtures/checkpoint-only",
+  ).snapshot() catch {
+    _ => {
       fail("snapshot failed")
       return
     }
@@ -382,23 +382,39 @@ test "checkpoint: checkpoint-only flat table is readable (100 files)" {
   assert_eq(snapshot.files.length(), 100)
 
   if true {
-    assert_true(snapshot_error_of("fixtures/checkpoint-negative/deletion-vector").contains("deletionVector"))
-    assert_true(snapshot_error_of("fixtures/checkpoint-negative/unknown-action").contains("unknown action 'futureAction'"))
-    assert_true(snapshot_error_of("fixtures/checkpoint-negative/missing-protocol").contains("no protocol action"))
-    assert_true(snapshot_error_of("fixtures/checkpoint-negative/missing-metadata").contains("no metaData action"))
+    assert_true(
+      snapshot_error_of("fixtures/checkpoint-negative/deletion-vector").contains(
+        "deletionVector",
+      ),
+    )
+    assert_true(
+      snapshot_error_of("fixtures/checkpoint-negative/unknown-action").contains(
+        "unknown action 'futureAction'",
+      ),
+    )
+    assert_true(
+      snapshot_error_of("fixtures/checkpoint-negative/missing-protocol").contains(
+        "no protocol action",
+      ),
+    )
+    assert_true(
+      snapshot_error_of("fixtures/checkpoint-negative/missing-metadata").contains(
+        "no metaData action",
+      ),
+    )
   }
 }
 
 ///|
 test "checkpoint: checkpoint state agrees with JSON replay (table_a v10)" {
   let table = DeltaTable::open("fixtures/delta/table_a") catch {
-    err => {
+    _ => {
       fail("open failed")
       return
     }
   }
   let replayed = table.snapshot_at(10) catch {
-    err => {
+    _ => {
       fail("snapshot_at failed")
       return
     }
@@ -412,23 +428,25 @@ test "checkpoint: checkpoint state agrees with JSON replay (table_a v10)" {
 test "checkpoint: checkpoint-only-nested reads 5 rows with nested values" {
   let root = "artifacts/interop-nested/checkpoint-only-nested"
   let snapshot = DeltaTable::open(root).snapshot() catch {
-    err => {
+    _ => {
       fail("snapshot failed")
       return
     }
   }
   let result = read_snapshot(root, snapshot, None) catch {
-    err => {
+    _ => {
       fail("read failed")
       return
     }
   }
   assert_eq(result.row_count, 5)
-  assert_eq(cell_to_display(result.columns[1].cells[0]), "{\"name\": alice, \"age\": 30}")
+  assert_eq(
+    cell_to_display(result.columns[1].cells[0]),
+    "{\"name\": alice, \"age\": 30}",
+  )
   assert_eq(cell_to_display(result.columns[2].cells[1]), "[]")
   assert_eq(cell_to_display(result.columns[3].cells[2]), "{k: v}")
 }
-
 
 ///|
 test "write: nested struct/list/map roundtrip (write -> read)" {
@@ -455,18 +473,12 @@ test "write: nested struct/list/map roundtrip (write -> read)" {
     },
     {
       name: "profile",
-      type_: NestedType(
-        kind="struct",
-        fields=[
-          { name: "name", type_: StringType, nullable: true },
-          { name: "age", type_: Int32Type, nullable: true },
-        ],
-      ),
+      type_: NestedType(kind="struct", fields=[
+        { name: "name", type_: StringType, nullable: true, },
+        { name: "age", type_: Int32Type, nullable: true, },
+      ]),
       cells: [
-        CellStruct([
-          ("name", CellStr("alice")),
-          ("age", CellI32(30)),
-        ]),
+        CellStruct([("name", CellStr("alice")), ("age", CellI32(30))]),
         CellNull,
         CellStruct([("name", CellNull), ("age", CellNull)]),
         CellStruct([("name", CellStr("bob")), ("age", CellNull)]),
@@ -475,10 +487,9 @@ test "write: nested struct/list/map roundtrip (write -> read)" {
     },
     {
       name: "tags",
-      type_: NestedType(
-        kind="array",
-        fields=[{ name: "element", type_: StringType, nullable: true }],
-      ),
+      type_: NestedType(kind="array", fields=[
+        { name: "element", type_: StringType, nullable: true, },
+      ]),
       cells: [
         CellList([CellStr("red"), CellStr("green")]),
         CellList([]),
@@ -489,13 +500,10 @@ test "write: nested struct/list/map roundtrip (write -> read)" {
     },
     {
       name: "attrs",
-      type_: NestedType(
-        kind="map",
-        fields=[
-          { name: "key", type_: StringType, nullable: false },
-          { name: "value", type_: StringType, nullable: true },
-        ],
-      ),
+      type_: NestedType(kind="map", fields=[
+        { name: "key", type_: StringType, nullable: false, },
+        { name: "value", type_: StringType, nullable: true, },
+      ]),
       cells: [
         CellMap([(CellStr("k1"), CellStr("v1")), (CellStr("k2"), CellStr("v2"))]),
         CellMap([]),
@@ -526,9 +534,15 @@ test "write: nested struct/list/map roundtrip (write -> read)" {
   }
   assert_eq(result.row_count, 5)
   // 与 delta-rs oracle 相同的期望值（D3 案例 B 数据形态）
-  assert_eq(cell_to_display(result.columns[1].cells[0]), "{\"name\": alice, \"age\": 30}")
+  assert_eq(
+    cell_to_display(result.columns[1].cells[0]),
+    "{\"name\": alice, \"age\": 30}",
+  )
   assert_eq(cell_to_display(result.columns[1].cells[1]), "NULL")
-  assert_eq(cell_to_display(result.columns[1].cells[2]), "{\"name\": NULL, \"age\": NULL}")
+  assert_eq(
+    cell_to_display(result.columns[1].cells[2]),
+    "{\"name\": NULL, \"age\": NULL}",
+  )
   assert_eq(cell_to_display(result.columns[2].cells[0]), "[red, green]")
   assert_eq(cell_to_display(result.columns[2].cells[1]), "[]")
   assert_eq(cell_to_display(result.columns[2].cells[3]), "[blue, NULL]")
@@ -546,22 +560,21 @@ test "write: nested struct/list/map roundtrip (write -> read)" {
       "{\"name\":\"dt\",\"type\":\"date\",\"nullable\":true,\"metadata\":{}}," +
       "{\"name\":\"ts\",\"type\":\"timestamp\",\"nullable\":true,\"metadata\":{}}]}," +
       "\"nullable\":true,\"metadata\":{}}]}"
-    ignore(create_table(root, schema, []) catch {
-      err => {
-        fail("\{err}")
-        return
-      }
-    })
-    let payload = NestedType(
-      kind="struct",
-      fields=[
-        { name: "f", type_: FloatType, nullable: true },
-        { name: "dt", type_: DateType, nullable: true },
-        { name: "ts", type_: TimestampType, nullable: true },
-      ],
+    ignore(
+      create_table(root, schema, []) catch {
+        err => {
+          fail("\{err}")
+          return
+        }
+      },
     )
+    let payload = NestedType(kind="struct", fields=[
+      { name: "f", type_: FloatType, nullable: true, },
+      { name: "dt", type_: DateType, nullable: true, },
+      { name: "ts", type_: TimestampType, nullable: true, },
+    ])
     let columns : Array[ReadColumn] = [
-      { name: "id", type_: Int64Type, cells: [CellI64(1L)] },
+      { name: "id", type_: Int64Type, cells: [CellI64(1L)], },
       {
         name: "payload",
         type_: payload,
@@ -574,12 +587,14 @@ test "write: nested struct/list/map roundtrip (write -> read)" {
         ],
       },
     ]
-    ignore(append_rows(root, columns, 1000L) catch {
-      err => {
-        fail("\{err}")
-        return
-      }
-    })
+    ignore(
+      append_rows(root, columns, 1000L) catch {
+        err => {
+          fail("\{err}")
+          return
+        }
+      },
+    )
     let snapshot = DeltaTable::open(root).snapshot() catch {
       err => {
         fail("\{err}")
@@ -731,35 +746,39 @@ test "write: create + append + read back (int64/string, nullable)" {
       "{\"name\":\"bin\",\"type\":\"binary\",\"nullable\":true,\"metadata\":{}}," +
       "{\"name\":\"dt\",\"type\":\"date\",\"nullable\":true,\"metadata\":{}}," +
       "{\"name\":\"ts\",\"type\":\"timestamp\",\"nullable\":true,\"metadata\":{}}]}"
-    ignore(create_table(root, schema, []) catch {
-      err => {
-        fail("\{err}")
-        return
-      }
-    })
+    ignore(
+      create_table(root, schema, []) catch {
+        err => {
+          fail("\{err}")
+          return
+        }
+      },
+    )
     let columns : Array[ReadColumn] = [
-      { name: "b", type_: ByteType, cells: [CellI32(7), CellNull] },
-      { name: "s", type_: ShortType, cells: [CellI32(300), CellNull] },
-      { name: "i", type_: Int32Type, cells: [CellI32(42), CellNull] },
-      { name: "l", type_: Int64Type, cells: [CellI64(123456789L), CellNull] },
-      { name: "f", type_: FloatType, cells: [CellF32(1.5), CellNull] },
-      { name: "d", type_: DoubleType, cells: [CellF64(2.25), CellNull] },
-      { name: "bo", type_: BooleanType, cells: [CellBool(true), CellNull] },
-      { name: "st", type_: StringType, cells: [CellStr("hello"), CellNull] },
-      { name: "bin", type_: BinaryType, cells: [CellBin(b"raw"), CellNull] },
-      { name: "dt", type_: DateType, cells: [CellI32(20454), CellNull] },
+      { name: "b", type_: ByteType, cells: [CellI32(7), CellNull], },
+      { name: "s", type_: ShortType, cells: [CellI32(300), CellNull], },
+      { name: "i", type_: Int32Type, cells: [CellI32(42), CellNull], },
+      { name: "l", type_: Int64Type, cells: [CellI64(123456789L), CellNull], },
+      { name: "f", type_: FloatType, cells: [CellF32(1.5), CellNull], },
+      { name: "d", type_: DoubleType, cells: [CellF64(2.25), CellNull], },
+      { name: "bo", type_: BooleanType, cells: [CellBool(true), CellNull], },
+      { name: "st", type_: StringType, cells: [CellStr("hello"), CellNull], },
+      { name: "bin", type_: BinaryType, cells: [CellBin(b"raw"), CellNull], },
+      { name: "dt", type_: DateType, cells: [CellI32(20454), CellNull], },
       {
         name: "ts",
         type_: TimestampType,
         cells: [CellTs(1577836800000000L), CellNull],
       },
     ]
-    ignore(append_rows(root, columns, 1000L) catch {
-      err => {
-        fail("\{err}")
-        return
-      }
-    })
+    ignore(
+      append_rows(root, columns, 1000L) catch {
+        err => {
+          fail("\{err}")
+          return
+        }
+      },
+    )
     let snapshot = DeltaTable::open(root).snapshot() catch {
       err => {
         fail("\{err}")
@@ -834,9 +853,11 @@ fn build_partitioned_table(root : String) -> Unit raise {
     json_string(schema_json) +
     ",\"partitionColumns\":[\"dt\"],\"configuration\":{}}}"
   let add1 = "{\"add\":{\"path\":\"dt=2026-01-01/part-1.parquet\",\"partitionValues\":{\"dt\":\"2026-01-01\"},\"size\":0,\"modificationTime\":0,\"dataChange\":true,\"stats\":" +
-    json_string("{\"numRecords\":2}") + "}}"
+    json_string("{\"numRecords\":2}") +
+    "}}"
   let add2 = "{\"add\":{\"path\":\"dt=2026-01-02/part-1.parquet\",\"partitionValues\":{\"dt\":\"2026-01-02\"},\"size\":0,\"modificationTime\":0,\"dataChange\":true,\"stats\":" +
-    json_string("{\"numRecords\":1}") + "}}"
+    json_string("{\"numRecords\":1}") +
+    "}}"
   write_text(
     root + "/_delta_log/00000000000000000000.json",
     meta + "\n" + add1 + "\n" + add2 + "\n",
@@ -914,7 +935,7 @@ test "read/scan: partitioned table fills partition values and filters by partiti
   assert_eq(snapshot.files.length(), 2)
   assert_eq(snapshot.metadata.partition_columns.length(), 1)
   let wanted : Array[(String, String)] = [("dt", "2026-01-01")]
-  let filtered = scan(snapshot, { partitions: wanted, predicate: None })
+  let filtered = scan(snapshot, { partitions: wanted, predicate: None, })
   assert_eq(filtered.files.length(), 1)
   assert_eq(filtered.skipped_partition, 1)
   assert_eq(filtered.matched_rows, 2L)
@@ -932,10 +953,16 @@ test "read/scan: partitioned table fills partition values and filters by partiti
   assert_eq(cell_to_display(result.columns[1].cells[2]), "2026-01-02")
 
   if true {
-    assert_eq(cell_to_display(cell_from_partition(DateType, "2026-01-01")), "20454")
+    assert_eq(
+      cell_to_display(cell_from_partition(DateType, "2026-01-01")),
+      "20454",
+    )
     assert_eq(cell_to_display(cell_from_partition(ByteType, "7")), "7")
     assert_eq(cell_to_display(cell_from_partition(FloatType, "1.5")), "1.5")
-    assert_eq(cell_to_display(cell_from_partition(BooleanType, "false")), "false")
+    assert_eq(
+      cell_to_display(cell_from_partition(BooleanType, "false")),
+      "false",
+    )
     assert_eq(
       cell_to_display(cell_from_partition(TimestampType, "1577836800000000")),
       "1577836800000000",
@@ -952,10 +979,12 @@ test "scan: files without stats are kept, min==max boundary respected" {
   }
   let schema_json = "{\"type\":\"struct\",\"fields\":[{\"name\":\"id\",\"type\":\"long\",\"nullable\":true,\"metadata\":{}}]}"
   let meta = "{\"metaData\":{\"id\":\"edge\",\"format\":{\"provider\":\"parquet\",\"options\":{}},\"schemaString\":" +
-    json_string(schema_json) + ",\"partitionColumns\":[],\"configuration\":{}}}"
+    json_string(schema_json) +
+    ",\"partitionColumns\":[],\"configuration\":{}}}"
   let stats_json = "{\"numRecords\":1,\"minValues\":{\"id\":5},\"maxValues\":{\"id\":5}}"
   let add_with_stats = "{\"add\":{\"path\":\"a.parquet\",\"partitionValues\":{},\"size\":0,\"modificationTime\":0,\"dataChange\":true,\"stats\":" +
-    json_string(stats_json) + "}}"
+    json_string(stats_json) +
+    "}}"
   let add_without_stats = "{\"add\":{\"path\":\"b.parquet\",\"partitionValues\":{},\"size\":0,\"modificationTime\":0,\"dataChange\":true}}"
   write_text(
     root + "/_delta_log/00000000000000000000.json",
@@ -971,13 +1000,13 @@ test "scan: files without stats are kept, min==max boundary respected" {
   }
   let strict = scan(snapshot, {
     partitions: [],
-    predicate: Some({ column: "id", op: GtV, value: 5.0 }),
+    predicate: Some({ column: "id", op: GtV, value: 5.0, }),
   })
   assert_eq(strict.files.length(), 1)
   assert_eq(strict.skipped_stats, 1)
   let inclusive = scan(snapshot, {
     partitions: [],
-    predicate: Some({ column: "id", op: GeV, value: 5.0 }),
+    predicate: Some({ column: "id", op: GeV, value: 5.0, }),
   })
   assert_eq(inclusive.files.length(), 2)
 }
@@ -991,7 +1020,8 @@ test "read: missing data file raises io error" {
   }
   let schema_json = "{\"type\":\"struct\",\"fields\":[{\"name\":\"id\",\"type\":\"long\",\"nullable\":true,\"metadata\":{}}]}"
   let meta = "{\"metaData\":{\"id\":\"missing\",\"format\":{\"provider\":\"parquet\",\"options\":{}},\"schemaString\":" +
-    json_string(schema_json) + ",\"partitionColumns\":[],\"configuration\":{}}}"
+    json_string(schema_json) +
+    ",\"partitionColumns\":[],\"configuration\":{}}}"
   let add = "{\"add\":{\"path\":\"missing.parquet\",\"partitionValues\":{},\"size\":0,\"modificationTime\":0,\"dataChange\":true}}"
   write_text(
     root + "/_delta_log/00000000000000000000.json",
@@ -1011,14 +1041,18 @@ test "read: missing data file raises io error" {
 
 ///|
 test "protocol: reader v2 is rejected with a reason" {
-  let message = snapshot_error_of("artifacts/protocol-audit/fixtures/protocol-reader-v2")
+  let message = snapshot_error_of(
+    "artifacts/protocol-audit/fixtures/protocol-reader-v2",
+  )
   assert_true(message.contains("reader protocol version 2"))
   assert_true(message.contains("reader version 1"))
 }
 
 ///|
 test "protocol: reader v3 with readerFeatures is rejected" {
-  let message = snapshot_error_of("artifacts/protocol-audit/fixtures/protocol-reader-v3-features")
+  let message = snapshot_error_of(
+    "artifacts/protocol-audit/fixtures/protocol-reader-v3-features",
+  )
   assert_true(message.contains("reader protocol version 3"))
 }
 
@@ -1041,7 +1075,9 @@ test "protocol: readerFeatures on a v1 protocol are rejected at snapshot level" 
 
 ///|
 test "protocol: deletion vector is rejected, not silently ignored" {
-  let message = snapshot_error_of("artifacts/protocol-audit/fixtures/deletion-vector-add")
+  let message = snapshot_error_of(
+    "artifacts/protocol-audit/fixtures/deletion-vector-add",
+  )
   assert_true(message.contains("deletionVector"))
   assert_true(message.contains("reader protocol version 3"))
 }
@@ -1065,7 +1101,9 @@ test "actions: unknown action is a structured error" {
 
 ///|
 test "actions: unknown 'sidecar' action is a structured error" {
-  let message = snapshot_error_of("artifacts/protocol-audit/fixtures/unknown-actions")
+  let message = snapshot_error_of(
+    "artifacts/protocol-audit/fixtures/unknown-actions",
+  )
   assert_true(message.contains("unknown action 'sidecar'"))
 }
 
@@ -1108,7 +1146,9 @@ test "actions: cdc is explicitly ignored and surfaced, txn is recognized" {
 
 ///|
 test "log: non-20-digit log file names are rejected" {
-  let message = snapshot_error_of("artifacts/protocol-audit/fixtures/nonstandard-log-name")
+  let message = snapshot_error_of(
+    "artifacts/protocol-audit/fixtures/nonstandard-log-name",
+  )
   assert_true(message.contains("invalid _delta_log file name '0.json'"))
 }
 
@@ -1138,14 +1178,14 @@ test "read: percent-encoded add.path is decoded before file access" {
     @parquet.new_column("id", @parquet.Int64, @parquet.Optional),
   ]
   let rows : Array[Array[@parquet.Value]] = [[@parquet.Int64(42L)]]
-  @parquet.write_file(root + "/my file.parquet", @parquet.new_parquet_file(pcols, rows, None)) catch {
+  @parquet.write_file(
+    root + "/my file.parquet",
+    @parquet.new_parquet_file(pcols, rows, None),
+  ) catch {
     _ => fail("cannot write parquet")
   }
   let add = "{\"add\":{\"path\":\"my%20file.parquet\",\"partitionValues\":{},\"size\":0,\"modificationTime\":0,\"dataChange\":true,\"stats\":\"{\\\"numRecords\\\":1}\"}}"
-  write_text(
-    root + "/_delta_log/00000000000000000001.json",
-    add + "\n",
-  ) catch {
+  write_text(root + "/_delta_log/00000000000000000001.json", add + "\n") catch {
     _ => ()
   }
   let snapshot = DeltaTable::open(root).snapshot() catch {
@@ -1166,18 +1206,28 @@ test "read: percent-encoded add.path is decoded before file access" {
   if true {
     let root = "_build/test-tmp/table-percent-remove"
     reset_dir(root)
-    ensure_dir(root + "/_delta_log") catch { _ => () }
+    ensure_dir(root + "/_delta_log") catch {
+      _ => ()
+    }
     let schema = "{\\\"type\\\":\\\"struct\\\",\\\"fields\\\":[{\\\"name\\\":\\\"id\\\",\\\"type\\\":\\\"long\\\",\\\"nullable\\\":true,\\\"metadata\\\":{}}]}"
-    let header = "{\"protocol\":{\"minReaderVersion\":1,\"minWriterVersion\":2}}\n{\"metaData\":{\"id\":\"paths\",\"format\":{\"provider\":\"parquet\",\"options\":{}},\"schemaString\":\"" + schema + "\",\"partitionColumns\":[],\"configuration\":{}}}\n"
-    write_text(root + "/_delta_log/00000000000000000000.json", header) catch { _ => () }
+    let header = "{\"protocol\":{\"minReaderVersion\":1,\"minWriterVersion\":2}}\n{\"metaData\":{\"id\":\"paths\",\"format\":{\"provider\":\"parquet\",\"options\":{}},\"schemaString\":\"" +
+      schema +
+      "\",\"partitionColumns\":[],\"configuration\":{}}}\n"
+    write_text(root + "/_delta_log/00000000000000000000.json", header) catch {
+      _ => ()
+    }
     write_text(
       root + "/_delta_log/00000000000000000001.json",
       "{\"add\":{\"path\":\"dir/my%20file.parquet\",\"partitionValues\":{},\"size\":1,\"modificationTime\":0,\"dataChange\":true,\"stats\":\"{\\\"numRecords\\\":1}\"}}\n",
-    ) catch { _ => () }
+    ) catch {
+      _ => ()
+    }
     write_text(
       root + "/_delta_log/00000000000000000002.json",
       "{\"remove\":{\"path\":\"dir/my%20file.parquet\",\"deletionTimestamp\":1,\"dataChange\":true}}\n",
-    ) catch { _ => () }
+    ) catch {
+      _ => ()
+    }
     let snapshot = DeltaTable::open(root).snapshot() catch {
       err => {
         fail("\{err}")
@@ -1204,7 +1254,9 @@ test "schema: byte and short map to readable types" {
   assert_eq(delta_type_name(schema.fields[0].type_), "byte")
 
   if true {
-    let schema = parse_schema("{\"type\":\"struct\",\"fields\":[{\"name\":\"ts\",\"type\":\"timestamp_ntz\",\"nullable\":true,\"metadata\":{}}]}") catch {
+    let schema = parse_schema(
+      "{\"type\":\"struct\",\"fields\":[{\"name\":\"ts\",\"type\":\"timestamp_ntz\",\"nullable\":true,\"metadata\":{}}]}",
+    ) catch {
       err => {
         fail("\{err}")
         return
@@ -1248,18 +1300,18 @@ test "write: append validates column names, types and NOT NULL" {
     }
   }
   let name_mismatch : Array[ReadColumn] = [
-    { name: "num", type_: Int64Type, cells: [CellI64(1L)] },
-    { name: "name", type_: StringType, cells: [CellStr("a")] },
+    { name: "num", type_: Int64Type, cells: [CellI64(1L)], },
+    { name: "name", type_: StringType, cells: [CellStr("a")], },
   ]
   assert_true(append_error_of(root, name_mismatch).contains("is named 'num'"))
   let type_mismatch : Array[ReadColumn] = [
-    { name: "id", type_: StringType, cells: [CellStr("1")] },
-    { name: "name", type_: StringType, cells: [CellStr("a")] },
+    { name: "id", type_: StringType, cells: [CellStr("1")], },
+    { name: "name", type_: StringType, cells: [CellStr("a")], },
   ]
   assert_true(append_error_of(root, type_mismatch).contains("has type string"))
   let null_violation : Array[ReadColumn] = [
-    { name: "id", type_: Int64Type, cells: [CellNull] },
-    { name: "name", type_: StringType, cells: [CellStr("a")] },
+    { name: "id", type_: Int64Type, cells: [CellNull], },
+    { name: "name", type_: StringType, cells: [CellStr("a")], },
   ]
   assert_true(append_error_of(root, null_violation).contains("NOT NULL"))
 }
@@ -1302,7 +1354,7 @@ test "write: empty append and staged log residue do not create a version" {
     }
   }
   let columns : Array[ReadColumn] = [
-    { name: "id", type_: Int64Type, cells: [] },
+    { name: "id", type_: Int64Type, cells: [], },
   ]
   assert_true(append_error_of(root, columns).contains("empty batches"))
   let snapshot = DeltaTable::open(root).snapshot() catch {
@@ -1318,7 +1370,9 @@ test "write: empty append and staged log residue do not create a version" {
   write_text(
     log_dir(root) + "/00000000000000000001.json.moondelta-tmp-crash",
     "{\"commitInfo\":",
-  ) catch { _ => () }
+  ) catch {
+    _ => ()
+  }
   let versions = list_versions(root) catch {
     err => {
       fail("\{err}")
@@ -1337,7 +1391,7 @@ test "log: empty or truncated formal commits fail closed, commitInfo-only remain
   assert_eq(create_table(root, schema, []), 0)
   let path = log_dir(root) + "/" + version_file_name(1)
   let columns : Array[ReadColumn] = [
-    { name: "id", type_: Int64Type, cells: [CellI64(1L)] },
+    { name: "id", type_: Int64Type, cells: [CellI64(1L)], },
   ]
   for content in ["", "\n\r\n", " \t\n", "{\"commitInfo\":"] {
     // Deliberately simulate a damaged external formal commit, bypassing publication.
@@ -1348,7 +1402,9 @@ test "log: empty or truncated formal commits fail closed, commitInfo-only remain
       assert_true(message.contains("contains no actions"))
     }
     assert_eq(DeltaTable::open(root).snapshot_at(0).version, 0)
-    assert_false(append_error_of(root, columns).contains("unexpectedly appended"))
+    assert_false(
+      append_error_of(root, columns).contains("unexpectedly appended"),
+    )
     assert_true(@fs.path_exists(log_dir(root) + "/00000000000000000000.json"))
     assert_eq(@fs.read_dir(log_dir(root)).length(), 2)
   }
@@ -1372,32 +1428,44 @@ test "write: tables with writer protocol > 2 refuse appends" {
     _ => ()
   }
   let columns : Array[ReadColumn] = [
-    { name: "id", type_: Int64Type, cells: [CellI64(1L)] },
+    { name: "id", type_: Int64Type, cells: [CellI64(1L)], },
   ]
-  assert_true(append_error_of(root, columns).contains("writer protocol version 3"))
+  assert_true(
+    append_error_of(root, columns).contains("writer protocol version 3"),
+  )
 
   if true {
-    let v5 = snapshot_error_of("artifacts/protocol-audit/fixtures/writer-v5-features")
+    let v5 = snapshot_error_of(
+      "artifacts/protocol-audit/fixtures/writer-v5-features",
+    )
     assert_true(v5.contains("writer protocol version 5"))
     let root = "_build/test-tmp/table-writer-features-read"
     reset_dir(root)
-    ensure_dir(root + "/_delta_log") catch { _ => () }
+    ensure_dir(root + "/_delta_log") catch {
+      _ => ()
+    }
     write_text(
       root + "/_delta_log/00000000000000000000.json",
       "{\"protocol\":{\"minReaderVersion\":1,\"minWriterVersion\":2,\"writerFeatures\":[\"appendOnly\"]}}\n",
-    ) catch { _ => () }
+    ) catch {
+      _ => ()
+    }
     assert_true(snapshot_error_of(root).contains("writerFeatures"))
   }
   if true {
     let root = "_build/test-tmp/table-writer-features"
     reset_dir(root)
-    ensure_dir(root + "/_delta_log") catch { _ => () }
+    ensure_dir(root + "/_delta_log") catch {
+      _ => ()
+    }
     write_text(
       root + "/_delta_log/00000000000000000000.json",
       "{\"protocol\":{\"minReaderVersion\":1,\"minWriterVersion\":2,\"writerFeatures\":[\"appendOnly\"]}}\n{\"metaData\":{\"id\":\"wf\",\"format\":{\"provider\":\"parquet\",\"options\":{}},\"schemaString\":\"{\\\"type\\\":\\\"struct\\\",\\\"fields\\\":[{\\\"name\\\":\\\"id\\\",\\\"type\\\":\\\"long\\\",\\\"nullable\\\":true,\\\"metadata\\\":{}}]}\",\"partitionColumns\":[],\"configuration\":{}}}\n",
-    ) catch { _ => () }
+    ) catch {
+      _ => ()
+    }
     let columns : Array[ReadColumn] = [
-      { name: "id", type_: Int64Type, cells: [CellI64(1L)] },
+      { name: "id", type_: Int64Type, cells: [CellI64(1L)], },
     ]
     assert_true(append_error_of(root, columns).contains("writerFeatures"))
     assert_eq(list_versions(root).length(), 1)
@@ -1421,7 +1489,9 @@ test "stats: malformed add.stats is a structured error, not silent zero" {
   assert_true(message.contains("add.stats"))
 
   if true {
-    let message = snapshot_error_of("artifacts/protocol-audit/fixtures/stats-object")
+    let message = snapshot_error_of(
+      "artifacts/protocol-audit/fixtures/stats-object",
+    )
     assert_true(message.contains("add.stats must be a JSON-encoded string"))
   }
 }
@@ -1457,7 +1527,9 @@ test "read: byte and short columns round-trip from a delta-rs-written table" {
   assert_eq(cell_to_display(result.columns[1].cells[2]), "NULL")
 
   if true {
-    let table = DeltaTable::open("artifacts/protocol-audit/fixtures/type-mismatch") catch {
+    let table = DeltaTable::open(
+      "artifacts/protocol-audit/fixtures/type-mismatch",
+    ) catch {
       err => {
         fail("\{err}")
         return
@@ -1469,7 +1541,9 @@ test "read: byte and short columns round-trip from a delta-rs-written table" {
         return
       }
     }
-    let message = read_error_of("artifacts/protocol-audit/fixtures/type-mismatch", snapshot)
+    let message = read_error_of(
+      "artifacts/protocol-audit/fixtures/type-mismatch", snapshot,
+    )
     assert_true(message.contains("long in the Delta schema but"))
     assert_true(message.contains("String in parquet"))
   }
@@ -1492,7 +1566,6 @@ test "read: byte and short columns round-trip from a delta-rs-written table" {
   }
 }
 
-
 ///|
 test "sha256: FIPS 180-4 vectors and hex encoding" {
   let empty : Array[Byte] = []
@@ -1505,7 +1578,9 @@ test "sha256: FIPS 180-4 vectors and hex encoding" {
     "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   )
   assert_eq(
-    sha256_hex(@utf8.encode("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")),
+    sha256_hex(
+      @utf8.encode("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+    ),
     "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1",
   )
   assert_eq(
@@ -1520,13 +1595,20 @@ fn test_columns(ids : Array[Int64]) -> Array[ReadColumn] {
   for id in ids {
     cells.push(CellI64(id))
   }
-  [{ name: "id", type_: Int64Type, cells }, { name: "name", type_: StringType, cells: {
-    let names : Array[Cell] = []
-    for _ in ids {
-      names.push(CellStr("row"))
-    }
-    names
-  } }]
+  [
+    { name: "id", type_: Int64Type, cells, },
+    {
+      name: "name",
+      type_: StringType,
+      cells: {
+        let names : Array[Cell] = []
+        for _ in ids {
+          names.push(CellStr("row"))
+        }
+        names
+      },
+    },
+  ]
 }
 
 ///|
@@ -1644,16 +1726,18 @@ test "txn: query reports committed, not-committed, conflict and corrupt intent" 
     }
   }
   // 已提交但清理未执行：commit 可见、intent 仍在
-  ignore(append_rows_impl(root, test_columns([11L]), 1000L, TxnAbortAfterCommit) catch {
-    DeltaError::IoError(_) => (0, "")
-    err => {
-      fail("\{err}")
-      return
-    }
-  })
+  ignore(
+    append_rows_impl(root, test_columns([11L]), 1000L, TxnAbortAfterCommit) catch {
+      DeltaError::IoError(_) => (0, "")
+      err => {
+        fail("\{err}")
+        return
+      }
+    },
+  )
   let intents = list_intent_dir(root)
   assert_eq(intents.length(), 1)
-  let txn = intents[0].substring(start=0, end=32)
+  let txn = intents[0][:32].to_owned()
   let status = query_transaction(root, txn) catch {
     err => {
       fail("\{err}")
@@ -1667,19 +1751,21 @@ test "txn: query reports committed, not-committed, conflict and corrupt intent" 
   }
   assert_eq(status.version, 1)
   // 数据已发布、commit 未发布
-  ignore(append_rows_impl(root, test_columns([12L]), 1001L, TxnAbortAfterDataPublish) catch {
-    DeltaError::IoError(_) => (0, "")
-    err => {
-      fail("\{err}")
-      return
-    }
-  })
+  ignore(
+    append_rows_impl(root, test_columns([12L]), 1001L, TxnAbortAfterDataPublish) catch {
+      DeltaError::IoError(_) => (0, "")
+      err => {
+        fail("\{err}")
+        return
+      }
+    },
+  )
   let pending_names = list_intent_dir(root)
   assert_eq(pending_names.length(), 2)
   let mut pending_txn = ""
   for name in pending_names {
-    if name.substring(start=0, end=32) != txn {
-      pending_txn = name.substring(start=0, end=32)
+    if name[:32].to_owned() != txn {
+      pending_txn = name[:32].to_owned()
     }
   }
   let pending = query_transaction(root, pending_txn) catch {
@@ -1692,27 +1778,31 @@ test "txn: query reports committed, not-committed, conflict and corrupt intent" 
   assert_eq(pending.version, 2)
   let version_zero = log_dir(root) + "/" + version_file_name(0)
   let valid_version_zero = read_text(version_zero)
-  write_text(version_zero, "\n \t\n") catch { _ => () }
+  write_text(version_zero, "\n \t\n") catch {
+    _ => ()
+  }
   let empty_history = query_transaction(root, pending_txn) catch {
     err => {
-      fail("query failed for empty formal history: {err}")
+      fail("query failed for empty formal history: \{err}")
       return
     }
   }
   assert_eq(empty_history.state, TxnUnresolved)
-  write_text(version_zero, "{not json}\n") catch { _ => () }
+  write_text(version_zero, "{not json}\n") catch {
+    _ => ()
+  }
   let corrupt_history = query_transaction(root, pending_txn) catch {
     err => {
-      fail("query failed for corrupt formal history: {err}")
+      fail("query failed for corrupt formal history: \{err}")
       return
     }
   }
   assert_eq(corrupt_history.state, TxnUnresolved)
-  write_text(version_zero, valid_version_zero) catch { _ => () }
-  // 目标版本被其他事务占用 → conflict
-  let conflict_txn = random_txn_id() catch {
-    _ => ""
+  write_text(version_zero, valid_version_zero) catch {
+    _ => ()
   }
+  // 目标版本被其他事务占用 → conflict
+  let conflict_txn = random_txn_id() catch { _ => "" }
   let conflict : TxnIntent = {
     format_version: 1,
     txn_id: conflict_txn,
@@ -1721,7 +1811,9 @@ test "txn: query reports committed, not-committed, conflict and corrupt intent" 
     data_temp: Some("part-conflict.parquet" + temp_name(conflict_txn)),
     data_path: Some("part-conflict.parquet"),
     data_length: 4L,
-    data_digest: Some("0000000000000000000000000000000000000000000000000000000000000000"),
+    data_digest: Some(
+      "0000000000000000000000000000000000000000000000000000000000000000",
+    ),
     commit_temp: "_delta_log/" + version_file_name(1) + temp_name(conflict_txn),
     commit_path: "_delta_log/" + version_file_name(1),
     commit_digest: "1111111111111111111111111111111111111111111111111111111111111111",
@@ -1740,7 +1832,9 @@ test "txn: query reports committed, not-committed, conflict and corrupt intent" 
   }
   assert_eq(conflict_status.state, TxnConflict)
   // intent 损坏 → unresolved，而不是“未提交”
-  write_text(intent_path(root, conflict_txn), "{not json") catch { _ => () }
+  write_text(intent_path(root, conflict_txn), "{not json") catch {
+    _ => ()
+  }
   let corrupt = query_transaction(root, conflict_txn) catch {
     err => {
       fail("\{err}")
@@ -1803,13 +1897,15 @@ test "recover: dry-run previews, apply needs the managed policy, cleanup is idem
       return
     }
   }
-  ignore(append_rows_impl(root, test_columns([21L]), 1000L, TxnAbortAfterDataPublish) catch {
-    DeltaError::IoError(_) => (0, "")
-    err => {
-      fail("\{err}")
-      return
-    }
-  })
+  ignore(
+    append_rows_impl(root, test_columns([21L]), 1000L, TxnAbortAfterDataPublish) catch {
+      DeltaError::IoError(_) => (0, "")
+      err => {
+        fail("\{err}")
+        return
+      }
+    },
+  )
   assert_eq(count_suffix(root, ".parquet"), 1)
   assert_eq(list_intent_dir(root).length(), 1)
   // 默认 dry-run：只报告，不删除
@@ -1886,16 +1982,20 @@ test "recover: committed transaction keeps its data and only residue is removed"
       return
     }
   }
-  ignore(append_rows_impl(root, test_columns([31L]), 1000L, TxnAbortAfterCommit) catch {
-    DeltaError::IoError(_) => (0, "")
-    err => {
-      fail("\{err}")
-      return
-    }
-  })
+  ignore(
+    append_rows_impl(root, test_columns([31L]), 1000L, TxnAbortAfterCommit) catch {
+      DeltaError::IoError(_) => (0, "")
+      err => {
+        fail("\{err}")
+        return
+      }
+    },
+  )
   assert_eq(count_matching(root, ".moondelta-tmp-"), 2)
   assert_eq(list_intent_dir(root).length(), 1)
-  set_managed_table(root, true) catch { _ => () }
+  set_managed_table(root, true) catch {
+    _ => ()
+  }
   let report = recover_table(root, false) catch {
     err => {
       fail("\{err}")
@@ -1935,7 +2035,9 @@ test "recover: history protection keeps removed-but-reachable data, log gaps blo
     }
   }
   let history_data = "part-1000-1-" + history_txn + ".parquet"
-  let bytes = @fs.read_file_to_bytes(root + "/" + history_data) catch { _ => Bytes::make(0, 0) }
+  let bytes = @fs.read_file_to_bytes(root + "/" + history_data) catch {
+    _ => Bytes::make(0, 0)
+  }
   let orphan_txn = random_txn_id() catch { _ => "" }
   let orphan : TxnIntent = {
     format_version: 1,
@@ -1956,7 +2058,9 @@ test "recover: history protection keeps removed-but-reachable data, log gaps blo
       return
     }
   }
-  set_managed_table(root, true) catch { _ => () }
+  set_managed_table(root, true) catch {
+    _ => ()
+  }
   let report = recover_table(root, false) catch {
     err => {
       fail("\{err}")
@@ -1972,12 +2076,18 @@ test "recover: history protection keeps removed-but-reachable data, log gaps blo
   }
   assert_true(protected_reported)
   // 日志缺口：候选正式数据不得删除，intent 保留
-  ignore(append_rows_with_txn(root, test_columns([42L]), 1002L) catch {
-    _ => (0, "")
-  })
-  @fs.remove_file(root + "/_delta_log/" + version_file_name(1)) catch { _ => () }
+  ignore(
+    append_rows_with_txn(root, test_columns([42L]), 1002L) catch {
+      _ => (0, "")
+    },
+  )
+  @fs.remove_file(root + "/_delta_log/" + version_file_name(1)) catch {
+    _ => ()
+  }
   let broken_txn = random_txn_id() catch { _ => "" }
-  write_text(root + "/part-broken.parquet", "not a real parquet") catch { _ => () }
+  write_text(root + "/part-broken.parquet", "not a real parquet") catch {
+    _ => ()
+  }
   let broken : TxnIntent = {
     format_version: 1,
     txn_id: broken_txn,
@@ -1986,12 +2096,16 @@ test "recover: history protection keeps removed-but-reachable data, log gaps blo
     data_temp: Some("part-broken.parquet" + temp_name(broken_txn)),
     data_path: Some("part-broken.parquet"),
     data_length: 18L,
-    data_digest: Some("3333333333333333333333333333333333333333333333333333333333333333"),
+    data_digest: Some(
+      "3333333333333333333333333333333333333333333333333333333333333333",
+    ),
     commit_temp: "_delta_log/" + version_file_name(3) + temp_name(broken_txn),
     commit_path: "_delta_log/" + version_file_name(3),
     commit_digest: "4444444444444444444444444444444444444444444444444444444444444444",
   }
-  write_text(intent_path(root, broken_txn), txn_intent_to_json(broken)) catch { _ => () }
+  write_text(intent_path(root, broken_txn), txn_intent_to_json(broken)) catch {
+    _ => ()
+  }
   let gap_report = recover_table(root, false) catch {
     err => {
       fail("\{err}")
@@ -2015,10 +2129,18 @@ test "recover: unowned legacy names and unknown files are preserved" {
   let legacy = root + "/part-legacy.moondelta-tmp-abcdef"
   let windows_like = root + "/mdt1234.tmp"
   let unknown_intent = intents_dir(root) + "/notes.txt"
-  write_text(legacy, "junk") catch { _ => () }
-  write_text(windows_like, "junk") catch { _ => () }
-  write_text(unknown_intent, "junk") catch { _ => () }
-  set_managed_table(root, true) catch { _ => () }
+  write_text(legacy, "junk") catch {
+    _ => ()
+  }
+  write_text(windows_like, "junk") catch {
+    _ => ()
+  }
+  write_text(unknown_intent, "junk") catch {
+    _ => ()
+  }
+  set_managed_table(root, true) catch {
+    _ => ()
+  }
   let report = recover_table(root, false) catch {
     err => {
       fail("\{err}")
@@ -2046,14 +2168,18 @@ test "recover: an active writer's shared lock reports busy and removes nothing" 
       return
     }
   }
-  ignore(append_rows_impl(root, test_columns([51L]), 1000L, TxnAbortAfterDataPublish) catch {
-    DeltaError::IoError(_) => (0, "")
-    err => {
-      fail("\{err}")
-      return
-    }
-  })
-  set_managed_table(root, true) catch { _ => () }
+  ignore(
+    append_rows_impl(root, test_columns([51L]), 1000L, TxnAbortAfterDataPublish) catch {
+      DeltaError::IoError(_) => (0, "")
+      err => {
+        fail("\{err}")
+        return
+      }
+    },
+  )
+  set_managed_table(root, true) catch {
+    _ => ()
+  }
   let writer = acquire_shared_lock(root) catch {
     err => {
       fail("\{err}")
@@ -2090,16 +2216,20 @@ test "recover: an intent-only residue is settled without touching table data" {
       return
     }
   }
-  ignore(append_rows_impl(root, test_columns([61L]), 1000L, TxnAbortAfterIntent) catch {
-    DeltaError::IoError(_) => (0, "")
-    err => {
-      fail("\{err}")
-      return
-    }
-  })
+  ignore(
+    append_rows_impl(root, test_columns([61L]), 1000L, TxnAbortAfterIntent) catch {
+      DeltaError::IoError(_) => (0, "")
+      err => {
+        fail("\{err}")
+        return
+      }
+    },
+  )
   assert_eq(count_suffix(root, ".parquet"), 0)
   assert_eq(list_intent_dir(root).length(), 1)
-  set_managed_table(root, true) catch { _ => () }
+  set_managed_table(root, true) catch {
+    _ => ()
+  }
   let report = recover_table(root, false) catch {
     err => {
       fail("\{err}")
@@ -2127,14 +2257,18 @@ test "recover: a managed writer settles stale residue before appending" {
       return
     }
   }
-  set_managed_table(root, true) catch { _ => () }
-  ignore(append_rows_impl(root, test_columns([71L]), 1000L, TxnAbortAfterDataPublish) catch {
-    DeltaError::IoError(_) => (0, "")
-    err => {
-      fail("\{err}")
-      return
-    }
-  })
+  set_managed_table(root, true) catch {
+    _ => ()
+  }
+  ignore(
+    append_rows_impl(root, test_columns([71L]), 1000L, TxnAbortAfterDataPublish) catch {
+      DeltaError::IoError(_) => (0, "")
+      err => {
+        fail("\{err}")
+        return
+      }
+    },
+  )
   assert_eq(list_intent_dir(root).length(), 1)
   let (version, _) = append_rows_with_txn(root, test_columns([72L]), 1001L) catch {
     err => {
@@ -2146,7 +2280,13 @@ test "recover: a managed writer settles stale residue before appending" {
   assert_eq(list_intent_dir(root).length(), 0)
   assert_eq(count_matching(root, ".moondelta-tmp-"), 0)
   assert_eq(count_suffix(root, ".parquet"), 1)
-  let rows = read_snapshot(root, DeltaTable::open(root).snapshot() catch { _ => return }, None) catch {
+  let rows = read_snapshot(
+    root,
+    DeltaTable::open(root).snapshot() catch {
+      _ => return
+    },
+    None,
+  ) catch {
     err => {
       fail("\{err}")
       return
@@ -2175,7 +2315,9 @@ test "recover: a remove action keeps data reachable by older versions" {
     }
   }
   let data_name = "part-1000-1-" + txn + ".parquet"
-  let bytes = @fs.read_file_to_bytes(root + "/" + data_name) catch { _ => Bytes::make(0, 0) }
+  let bytes = @fs.read_file_to_bytes(root + "/" + data_name) catch {
+    _ => Bytes::make(0, 0)
+  }
   let remove_log = "{\"commitInfo\":{\"timestamp\":1001,\"operation\":\"DELETE\"}}\n" +
     "{\"remove\":{\"path\":" +
     json_string(@percent.encode(data_name)) +
@@ -2205,8 +2347,12 @@ test "recover: a remove action keeps data reachable by older versions" {
     commit_path: "_delta_log/" + version_file_name(3),
     commit_digest: "5555555555555555555555555555555555555555555555555555555555555555",
   }
-  write_text(intent_path(root, orphan_txn), txn_intent_to_json(orphan)) catch { _ => () }
-  set_managed_table(root, true) catch { _ => () }
+  write_text(intent_path(root, orphan_txn), txn_intent_to_json(orphan)) catch {
+    _ => ()
+  }
+  set_managed_table(root, true) catch {
+    _ => ()
+  }
   let report = recover_table(root, false) catch {
     err => {
       fail("\{err}")
@@ -2237,7 +2383,9 @@ test "recover: percent-encoded add paths protect their decoded file" {
   }
   let decoded = "part-中.parquet"
   let bytes = @utf8.encode("percent-encoded-protection")
-  write_text(root + "/" + decoded, "percent-encoded-protection") catch { _ => () }
+  write_text(root + "/" + decoded, "percent-encoded-protection") catch {
+    _ => ()
+  }
   ignore(bytes)
   let add_line = "{\"add\":{\"path\":" +
     json_string(@percent.encode(decoded)) +
@@ -2265,8 +2413,12 @@ test "recover: percent-encoded add paths protect their decoded file" {
     commit_path: "_delta_log/" + version_file_name(2),
     commit_digest: "6666666666666666666666666666666666666666666666666666666666666666",
   }
-  write_text(intent_path(root, orphan_txn), txn_intent_to_json(orphan)) catch { _ => () }
-  set_managed_table(root, true) catch { _ => () }
+  write_text(intent_path(root, orphan_txn), txn_intent_to_json(orphan)) catch {
+    _ => ()
+  }
+  set_managed_table(root, true) catch {
+    _ => ()
+  }
   let report = recover_table(root, false) catch {
     err => {
       fail("\{err}")
@@ -2292,13 +2444,21 @@ test "recover: multi-part checkpoints disable deletion instead of guessing" {
       return
     }
   }
-  ignore(append_rows_with_txn(root, test_columns([82L]), 1000L) catch { _ => (0, "") })
+  ignore(
+    append_rows_with_txn(root, test_columns([82L]), 1000L) catch {
+      _ => (0, "")
+    },
+  )
   write_text(
     log_dir(root) + "/00000000000000000001.checkpoint.1.2.parquet",
     "not a real checkpoint",
-  ) catch { _ => () }
+  ) catch {
+    _ => ()
+  }
   let junk = root + "/part-junk.parquet"
-  write_text(junk, "junk") catch { _ => () }
+  write_text(junk, "junk") catch {
+    _ => ()
+  }
   let txn = random_txn_id() catch { _ => "" }
   let intent : TxnIntent = {
     format_version: 1,
@@ -2313,8 +2473,12 @@ test "recover: multi-part checkpoints disable deletion instead of guessing" {
     commit_path: "_delta_log/" + version_file_name(2),
     commit_digest: "7777777777777777777777777777777777777777777777777777777777777777",
   }
-  write_text(intent_path(root, txn), txn_intent_to_json(intent)) catch { _ => () }
-  set_managed_table(root, true) catch { _ => () }
+  write_text(intent_path(root, txn), txn_intent_to_json(intent)) catch {
+    _ => ()
+  }
+  set_managed_table(root, true) catch {
+    _ => ()
+  }
   let report = recover_table(root, false) catch {
     err => {
       fail("\{err}")
@@ -2330,16 +2494,24 @@ test "recover: multi-part checkpoints disable deletion instead of guessing" {
 test "recover: a table outside the supported reader subset is never cleaned" {
   let root = "_build/test-tmp/recover-unsupported-protocol"
   reset_dir(root)
-  ensure_dir(log_dir(root)) catch { _ => return }
+  ensure_dir(log_dir(root)) catch {
+    _ => return
+  }
   let header = "{\"commitInfo\":{\"timestamp\":0,\"operation\":\"CREATE TABLE\"}}\n" +
     "{\"protocol\":{\"minReaderVersion\":2,\"minWriterVersion\":2}}\n" +
     "{\"metaData\":{\"id\":\"unsupported\",\"format\":{\"provider\":\"parquet\"},\"schemaString\":" +
     json_string(test_schema()) +
     ",\"partitionColumns\":[],\"configuration\":{}}}\n"
-  write_text(log_dir(root) + "/" + version_file_name(0), header) catch { _ => return }
-  ensure_dir(intents_dir(root)) catch { _ => return }
+  write_text(log_dir(root) + "/" + version_file_name(0), header) catch {
+    _ => return
+  }
+  ensure_dir(intents_dir(root)) catch {
+    _ => return
+  }
   let junk = root + "/part-junk.parquet"
-  write_text(junk, "junk") catch { _ => () }
+  write_text(junk, "junk") catch {
+    _ => ()
+  }
   let txn = random_txn_id() catch { _ => "" }
   let intent : TxnIntent = {
     format_version: 1,
@@ -2354,8 +2526,12 @@ test "recover: a table outside the supported reader subset is never cleaned" {
     commit_path: "_delta_log/" + version_file_name(1),
     commit_digest: "8888888888888888888888888888888888888888888888888888888888888888",
   }
-  write_text(intent_path(root, txn), txn_intent_to_json(intent)) catch { _ => () }
-  set_managed_table(root, true) catch { _ => () }
+  write_text(intent_path(root, txn), txn_intent_to_json(intent)) catch {
+    _ => ()
+  }
+  set_managed_table(root, true) catch {
+    _ => ()
+  }
   let report = recover_table(root, false) catch {
     err => {
       fail("\{err}")
@@ -2380,10 +2556,7 @@ test "log: delta path encoding keeps unreserved characters literal" {
     encode_action_path("part-1000-1-abc.parquet"),
     "part-1000-1-abc.parquet",
   )
-  assert_eq(
-    encode_action_path("part 中.parquet"),
-    "part%20%E4%B8%AD.parquet",
-  )
+  assert_eq(encode_action_path("part 中.parquet"), "part%20%E4%B8%AD.parquet")
   assert_eq(encode_action_path("a_b~c.parquet"), "a_b~c.parquet")
 }
 
@@ -2411,7 +2584,9 @@ test "recover: traversal and aliased intents are preserved and reported" {
     ",\"commitDigest\":" +
     json_string(digest) +
     "}"
-  write_text(intent_path(root, bad_txn), bad_json) catch { _ => () }
+  write_text(intent_path(root, bad_txn), bad_json) catch {
+    _ => ()
+  }
   let first_txn = random_txn_id() catch { _ => "" }
   let second_txn = random_txn_id() catch { _ => "" }
   let shared = "part-shared.parquet"
@@ -2441,9 +2616,15 @@ test "recover: traversal and aliased intents are preserved and reported" {
     commit_path: "_delta_log/" + version_file_name(2),
     commit_digest: digest,
   }
-  write_text(intent_path(root, first_txn), txn_intent_to_json(first)) catch { _ => () }
-  write_text(intent_path(root, second_txn), txn_intent_to_json(second)) catch { _ => () }
-  set_managed_table(root, true) catch { _ => () }
+  write_text(intent_path(root, first_txn), txn_intent_to_json(first)) catch {
+    _ => ()
+  }
+  write_text(intent_path(root, second_txn), txn_intent_to_json(second)) catch {
+    _ => ()
+  }
+  set_managed_table(root, true) catch {
+    _ => ()
+  }
   let report = recover_table(root, false) catch {
     err => {
       fail("\{err}")

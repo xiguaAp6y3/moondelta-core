@@ -44,7 +44,7 @@ fn intent_temp_name(txn_id : String) -> String {
 }
 
 ///|
-fn is_hex_string(s : String, length : Int) -> Bool {
+fn is_hex_string(s : String, length : Int32) -> Bool {
   if s.char_length() != length {
     return false
   }
@@ -87,7 +87,7 @@ fn is_safe_relative_path(path : String) -> Bool {
 }
 
 ///|
-struct TxnIntent {
+priv struct TxnIntent {
   format_version : Int32
   txn_id : String
   kind : String
@@ -148,7 +148,8 @@ fn parse_txn_intent(
   }
   let format_version = match json_field_int(j, "formatVersion") {
     Some(v) => v
-    None => raise DeltaError::ParseError("intent is missing integer formatVersion")
+    None =>
+      raise DeltaError::ParseError("intent is missing integer formatVersion")
   }
   if format_version != 1 {
     raise DeltaError::ParseError(
@@ -160,7 +161,9 @@ fn parse_txn_intent(
     None => raise DeltaError::ParseError("intent is missing txnId")
   }
   if !is_txn_id(txn_id) {
-    raise DeltaError::ParseError("intent txnId is not 32 lowercase hex characters")
+    raise DeltaError::ParseError(
+      "intent txnId is not 32 lowercase hex characters",
+    )
   }
   if txn_id != expected_txn_id {
     raise DeltaError::ParseError(
@@ -207,7 +210,9 @@ fn parse_txn_intent(
     None => raise DeltaError::ParseError("intent is missing commitDigest")
   }
   if !is_digest(commit_digest) {
-    raise DeltaError::ParseError("intent commitDigest must be 64 lowercase hex characters")
+    raise DeltaError::ParseError(
+      "intent commitDigest must be 64 lowercase hex characters",
+    )
   }
   let data_length = match json_field_int64(j, "dataLength") {
     Some(v) => v
@@ -219,20 +224,22 @@ fn parse_txn_intent(
   if kind == "append" {
     let temp = match data_temp {
       Some(s) => s
-      None => raise DeltaError::ParseError("append intent is missing dataTempPath")
+      None =>
+        raise DeltaError::ParseError("append intent is missing dataTempPath")
     }
-    let final = match data_path {
+    let final_path = match data_path {
       Some(s) => s
       None => raise DeltaError::ParseError("append intent is missing dataPath")
     }
     let digest = match data_digest {
       Some(s) => s
-      None => raise DeltaError::ParseError("append intent is missing dataDigest")
+      None =>
+        raise DeltaError::ParseError("append intent is missing dataDigest")
     }
-    if !is_safe_relative_path(temp) || !is_safe_relative_path(final) {
+    if !is_safe_relative_path(temp) || !is_safe_relative_path(final_path) {
       raise DeltaError::ParseError("intent data paths escape the table")
     }
-    if temp != final + temp_name(txn_id) {
+    if temp != final_path + temp_name(txn_id) {
       raise DeltaError::ParseError(
         "intent dataTempPath is not the pinned temporary name next to dataPath",
       )
@@ -241,7 +248,9 @@ fn parse_txn_intent(
       raise DeltaError::ParseError("append intent dataLength must be positive")
     }
     if !is_digest(digest) {
-      raise DeltaError::ParseError("intent dataDigest must be 64 lowercase hex characters")
+      raise DeltaError::ParseError(
+        "intent dataDigest must be 64 lowercase hex characters",
+      )
     }
   }
   {
@@ -260,10 +269,15 @@ fn parse_txn_intent(
 }
 
 ///|
-fn read_txn_intent(root : String, txn_id : String) -> TxnIntent raise DeltaError {
+fn read_txn_intent(
+  root : String,
+  txn_id : String,
+) -> TxnIntent raise DeltaError {
   let path = intent_path(root, txn_id)
   if !@fs.path_exists(path) {
-    raise DeltaError::NotFound("no transaction intent for '\{txn_id}' under '\{root}'")
+    raise DeltaError::NotFound(
+      "no transaction intent for '\{txn_id}' under '\{root}'",
+    )
   }
   parse_txn_intent(read_text(path), txn_id)
 }
@@ -271,7 +285,10 @@ fn read_txn_intent(root : String, txn_id : String) -> TxnIntent raise DeltaError
 ///|
 /// 原子持久发布 intent：写完整清单 → 文件 fsync → 排他发布 → intents 目录
 /// fsync。发布成功之前不会创建任何临时/正式数据文件。
-fn publish_txn_intent(root : String, intent : TxnIntent) -> Unit raise DeltaError {
+fn publish_txn_intent(
+  root : String,
+  intent : TxnIntent,
+) -> Unit raise DeltaError {
   // 只在目录尚不存在时创建并同步，避免每次提交都重复同步表根目录。
   if !@fs.path_exists(maintenance_dir(root)) {
     let _ = ensure_dir(maintenance_dir(root))
@@ -363,6 +380,7 @@ fn log_versions_contiguous(root : String) -> Bool {
   true
 }
 
+///|
 /// A contiguous filename sequence is not enough evidence to infer that a
 /// transaction was never committed. Every formal log file must contain at
 /// least one parseable Delta action.
@@ -413,10 +431,7 @@ fn platform_confirms_directory_durability() -> Bool {
 ///|
 /// 重新同步一个已可见 commit 及其引用的文件/目录。全部成功才允许把
 /// `committed-unconfirmed` 升级为确认持久。
-fn resync_visible_transaction(
-  root : String,
-  intent : TxnIntent,
-) -> String? {
+fn resync_visible_transaction(root : String, intent : TxnIntent) -> String? {
   sync_file_checked(root + "/" + intent.commit_path) catch {
     err => return Some("commit file sync failed: \{err}")
   }

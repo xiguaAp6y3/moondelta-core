@@ -14,7 +14,7 @@
 ///|
 priv struct CpCursor {
   c : LeafCursor
-  mut token : Int
+  mut token : Int32
 }
 
 ///|
@@ -73,7 +73,7 @@ fn cp_find_map(
 
 ///|
 /// 消耗一个标量叶的当前槽位并返回其值（def == max ⇔ 值存在）
-fn cp_take_scalar(cc : CpCursor, rec : Int) -> Cell raise DeltaError {
+fn cp_take_scalar(cc : CpCursor, rec : Int32) -> Cell raise DeltaError {
   if cc.c.at_end() {
     raise DeltaError::ParseError(
       "checkpoint column '\{path_text(cc.c.leaf.path)}' ended early",
@@ -95,7 +95,7 @@ fn cp_take_scalar(cc : CpCursor, rec : Int) -> Cell raise DeltaError {
 fn cp_scalar(
   group : Array[CpCursor],
   name : String,
-  rec : Int,
+  rec : Int32,
 ) -> Cell? raise DeltaError {
   match cp_find_scalar(group, name) {
     Some(cc) => Some(cp_take_scalar(cc, rec))
@@ -105,7 +105,7 @@ fn cp_scalar(
 
 ///|
 /// 消耗一个记录的槽位（标量 1 个；map/list 叶按 rep 边界走完本记录）
-fn cp_skip_record(cc : CpCursor, rec : Int) -> Unit raise DeltaError {
+fn cp_skip_record(cc : CpCursor, rec : Int32) -> Unit raise DeltaError {
   if cc.c.at_end() {
     raise DeltaError::ParseError(
       "checkpoint column '\{path_text(cc.c.leaf.path)}' ended early",
@@ -134,7 +134,7 @@ fn cp_cell_str(c : Cell?) -> String? {
 fn cp_list_strings(
   group : Array[CpCursor],
   name : String,
-  rec : Int,
+  rec : Int32,
 ) -> Array[String]? raise DeltaError {
   let cc = match cp_find_list(group, name) {
     Some(c) => c
@@ -184,7 +184,7 @@ fn cp_list_strings(
 fn cp_map_pairs(
   group : Array[CpCursor],
   name : String,
-  rec : Int,
+  rec : Int32,
 ) -> Array[(String, String)]? raise DeltaError {
   let kcc = match cp_find_map(group, name, "key") {
     Some(c) => c
@@ -244,7 +244,7 @@ fn cp_map_pairs(
 /// 删除向量的任一叶存在即表示该 add 需要 DV 语义；读取端不支持时必须拒绝。
 fn cp_has_deletion_vector(
   group : Array[CpCursor],
-  rec : Int,
+  rec : Int32,
 ) -> Bool raise DeltaError {
   for cc in group {
     let path = cc.c.leaf.path
@@ -344,13 +344,18 @@ pub fn parse_checkpoint(
       raise DeltaError::ParseError("checkpoint contains an empty column path")
     }
     let action = leaf.path[0]
-    if action != "protocol" && action != "metaData" && action != "add" &&
-      action != "remove" && action != "txn" && action != "commitInfo" &&
-      action != "cdc" && action != "domainMetadata" &&
+    if action != "protocol" &&
+      action != "metaData" &&
+      action != "add" &&
+      action != "remove" &&
+      action != "txn" &&
+      action != "commitInfo" &&
+      action != "cdc" &&
+      action != "domainMetadata" &&
       !unknown_actions.contains(action) {
       unknown_actions.push(action)
     }
-    cursors.push({ c: { leaf, pos: 0 }, token: -1 })
+    cursors.push({ c: { leaf, pos: 0, }, token: -1, })
   }
   let mut protocol : Protocol? = None
   let mut metadata : TableInfo? = None
@@ -359,13 +364,21 @@ pub fn parse_checkpoint(
   let mut rec = 0
   while rec < row_count {
     // ---- protocol ----
-    let min_r = cp_scalar(cp_group(cursors, "protocol"), "minReaderVersion", rec)
+    let min_r = cp_scalar(
+      cp_group(cursors, "protocol"),
+      "minReaderVersion",
+      rec,
+    )
     let vr = match min_r {
       Some(CellI32(x)) => Some(x)
       _ => None
     }
     if vr is Some(_) {
-      let min_w = cp_scalar(cp_group(cursors, "protocol"), "minWriterVersion", rec)
+      let min_w = cp_scalar(
+        cp_group(cursors, "protocol"),
+        "minWriterVersion",
+        rec,
+      )
       let vw = match min_w {
         Some(CellI32(x)) => x
         _ =>
@@ -373,15 +386,13 @@ pub fn parse_checkpoint(
             "checkpoint protocol.minWriterVersion is not an int",
           )
       }
-      let rf = match cp_list_strings(
-        cp_group(cursors, "protocol"), "readerFeatures", rec,
-      ) {
+      let rf = match
+        cp_list_strings(cp_group(cursors, "protocol"), "readerFeatures", rec) {
         Some(items) => items
         None => []
       }
-      let wf = match cp_list_strings(
-        cp_group(cursors, "protocol"), "writerFeatures", rec,
-      ) {
+      let wf = match
+        cp_list_strings(cp_group(cursors, "protocol"), "writerFeatures", rec) {
         Some(items) => items
         None => []
       }
@@ -399,30 +410,28 @@ pub fn parse_checkpoint(
         Some(s) => s
         None => ""
       }
-      let schema_string = match cp_cell_str(
-        cp_scalar(cp_group(cursors, "metaData"), "schemaString", rec),
-      ) {
+      let schema_string = match
+        cp_cell_str(
+          cp_scalar(cp_group(cursors, "metaData"), "schemaString", rec),
+        ) {
         Some(s) => s
         None =>
           raise DeltaError::ParseError(
             "checkpoint metaData.schemaString is missing",
           )
       }
-      let provider = match cp_cell_str(
-        cp_scalar(cp_group(cursors, "metaData"), "provider", rec),
-      ) {
+      let provider = match
+        cp_cell_str(cp_scalar(cp_group(cursors, "metaData"), "provider", rec)) {
         Some(s) => s
         None => "parquet"
       }
-      let partition_columns = match cp_list_strings(
-        cp_group(cursors, "metaData"), "partitionColumns", rec,
-      ) {
+      let partition_columns = match
+        cp_list_strings(cp_group(cursors, "metaData"), "partitionColumns", rec) {
         Some(items) => items
         None => []
       }
-      let configuration = match cp_map_pairs(
-        cp_group(cursors, "metaData"), "configuration", rec,
-      ) {
+      let configuration = match
+        cp_map_pairs(cp_group(cursors, "metaData"), "configuration", rec) {
         Some(pairs) => pairs
         None => []
       }
@@ -446,20 +455,19 @@ pub fn parse_checkpoint(
         Some(CellI64(x)) => x
         _ => 0L
       }
-      let modification_time = match cp_scalar(
-        cp_group(cursors, "add"), "modificationTime", rec,
-      ) {
+      let modification_time = match
+        cp_scalar(cp_group(cursors, "add"), "modificationTime", rec) {
         Some(CellI64(x)) => x
         _ => 0L
       }
-      let data_change = match cp_scalar(cp_group(cursors, "add"), "dataChange", rec) {
+      let data_change = match
+        cp_scalar(cp_group(cursors, "add"), "dataChange", rec) {
         Some(CellBool(b)) => b
         _ => true
       }
       let stats = cp_cell_str(cp_scalar(cp_group(cursors, "add"), "stats", rec))
-      let partition_values = match cp_map_pairs(
-        cp_group(cursors, "add"), "partitionValues", rec,
-      ) {
+      let partition_values = match
+        cp_map_pairs(cp_group(cursors, "add"), "partitionValues", rec) {
         Some(pairs) => pairs
         None => []
       }

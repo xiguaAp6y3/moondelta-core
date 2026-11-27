@@ -22,9 +22,9 @@ priv struct LeafAcc {
 }
 
 ///|
-struct NestWriteCtx {
+priv struct NestWriteCtx {
   /// 叶路径（点分）→ accs 下标；重复条目复用同一个叶累加器
-  acc_index : Map[String, Int]
+  acc_index : Map[String, Int32]
   accs : Array[LeafAcc]
 }
 
@@ -101,17 +101,17 @@ fn nest_build_node(
         for f in fields {
           children.push(
             nest_build_node(
-              f.name, f.type_, f.nullable, field_def, parent_rep, next_path, ctx,
+              f.name,
+              f.type_,
+              f.nullable,
+              field_def,
+              parent_rep,
+              next_path,
+              ctx,
             ),
           )
         }
-        {
-          name,
-          repetition,
-          column_type: None,
-          converted_type: None,
-          children,
-        }
+        { name, repetition, column_type: None, converted_type: None, children, }
       } else if kind == "array" {
         let element = fields[0]
         let list_group_def = field_def + 1
@@ -150,7 +150,13 @@ fn nest_build_node(
         let kv_rep = parent_rep + 1
         let kv_path = next_path + ["entries"]
         let key_node = nest_build_node(
-          "key", key_field.type_, false, kv_def, kv_rep, kv_path, ctx,
+          "key",
+          key_field.type_,
+          false,
+          kv_def,
+          kv_rep,
+          kv_path,
+          ctx,
         )
         let value_node = nest_build_node(
           "value",
@@ -179,8 +185,17 @@ fn nest_build_node(
       } else {
         raise DeltaError::Unsupported("unknown nested kind '\{kind}'")
       }
-    Int32Type | ByteType | ShortType | Int64Type | FloatType | DoubleType |
-    StringType | BinaryType | BooleanType | DateType | TimestampType => {
+    Int32Type
+    | ByteType
+    | ShortType
+    | Int64Type
+    | FloatType
+    | DoubleType
+    | StringType
+    | BinaryType
+    | BooleanType
+    | DateType
+    | TimestampType => {
       let column_type = nest_parquet_type(ty)
       ctx.accs.push({
         path: next_path,
@@ -209,7 +224,10 @@ fn nest_build_node(
 }
 
 ///|
-fn nest_acc_for(ctx : NestWriteCtx, path : Array[String]) -> LeafAcc raise DeltaError {
+fn nest_acc_for(
+  ctx : NestWriteCtx,
+  path : Array[String],
+) -> LeafAcc raise DeltaError {
   match ctx.acc_index.get(nest_path_text(path)) {
     Some(idx) => ctx.accs[idx]
     None =>
@@ -237,7 +255,11 @@ fn nest_emit_placeholder_slots(
     None =>
       for child in node.children {
         nest_emit_placeholder_slots(
-          child, ctx, path + [child.name], def_level, rep_level,
+          child,
+          ctx,
+          path + [child.name],
+          def_level,
+          rep_level,
         )
       }
   }
@@ -342,7 +364,9 @@ fn nest_emit_field(
           CellList(items) => {
             if items.is_empty() {
               // 空 list：占位槽 def = field_def（list 存在但无条目）
-              nest_emit_placeholder_slots(node, ctx, path, field_def, parent_rep)
+              nest_emit_placeholder_slots(
+                node, ctx, path, field_def, parent_rep,
+              )
             }
             let mut k = 0
             while k < items.length() {
@@ -381,7 +405,9 @@ fn nest_emit_field(
           CellMap(entries) => {
             if entries.is_empty() {
               // 空 map：占位槽 def = field_def（map 存在但无条目）
-              nest_emit_placeholder_slots(node, ctx, path, field_def, parent_rep)
+              nest_emit_placeholder_slots(
+                node, ctx, path, field_def, parent_rep,
+              )
             }
             let mut k = 0
             while k < entries.length() {
@@ -435,10 +461,12 @@ pub fn write_nested_parquet_bytes(
   columns : Array[ReadColumn],
   row_count : Int32,
 ) -> Bytes raise DeltaError {
-  let ctx : NestWriteCtx = { acc_index: Map::new(), accs: [] }
+  let ctx : NestWriteCtx = { acc_index: {}, accs: [], }
   let root_children : Array[@parquet.WriteNode] = []
   for f in schema.fields {
-    root_children.push(nest_build_node(f.name, f.type_, f.nullable, 0, 0, [], ctx))
+    root_children.push(
+      nest_build_node(f.name, f.type_, f.nullable, 0, 0, [], ctx),
+    )
   }
   let mut idx = 0
   for acc in ctx.accs {

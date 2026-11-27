@@ -249,8 +249,6 @@ pub(all) struct HistoryEntry {
   operation : String?
 }
 
-type NestWriteCtx
-
 #derive(Eq, @debug.Debug)
 pub(all) struct Protocol {
   min_reader_version : Int32
@@ -295,16 +293,12 @@ pub(all) struct RecoveryReport {
   kept : Int32
 }
 
-type RecoverySink
-
 #derive(Eq, @debug.Debug)
 pub(all) struct RemoveFile {
   path : String
   deletion_timestamp : Int64?
   data_change : Bool
 }
-
-type ReplayState
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ScanFilter {
@@ -358,10 +352,6 @@ pub(all) struct Txn {
   app_id : String
   version : Int64
 }
-
-type TxnFault
-
-type TxnIntent
 
 #derive(Eq, @debug.Debug)
 pub(all) enum TxnState {

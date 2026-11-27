@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ColumnType {
   Boolean
   Int32
@@ -13,7 +14,7 @@ pub(all) enum ColumnType {
   Double
   String
   Binary
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ColumnType with Eq::{not_equal, equal}
@@ -42,11 +43,12 @@ pub impl Show for ColumnType with fn output(self, logger) {
 pub extend ColumnType with Show::{to_string, output}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Repetition {
   Required
   Optional
   Repeated
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend Repetition with Eq::{not_equal, equal}
@@ -68,6 +70,7 @@ pub impl Show for Repetition with fn output(self, logger) {
 pub extend Repetition with Show::{to_string, output}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Value {
   Boolean(Bool)
   Int32(Int32)
@@ -78,7 +81,7 @@ pub(all) enum Value {
   String(String)
   Binary(Bytes)
   Null
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend Value with Eq::{not_equal, equal}
@@ -105,6 +108,7 @@ pub impl Show for Value with fn output(self, logger) {
 pub extend Value with Show::{to_string, output}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ParquetColumnData {
   Values(Array[Value])
   BooleanValues(Array[Bool])
@@ -120,7 +124,7 @@ pub(all) enum ParquetColumnData {
   NullableUtf8Values(Array[Bytes?])
   BinaryValues(Array[Bytes])
   NullableBinaryValues(Array[Bytes?])
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend ParquetColumnData with Eq::{not_equal, equal}
@@ -274,11 +278,12 @@ fn materialize_column_values(
 }
 
 ///|
+#derive(Eq, Debug)
 pub struct Column {
   name : String
   column_type : ColumnType
   repetition : Repetition
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend Column with Eq::{not_equal, equal}
@@ -321,13 +326,14 @@ pub fn Column::repetition(self : Column) -> Repetition {
 }
 
 ///|
+#derive(Debug)
 pub struct ParquetFile {
   columns : Array[Column]
   row_count : Int32
   column_data : Array[ParquetColumnData]
   mut rows_cache : Array[Array[Value]]?
   created_by : String?
-} derive(Debug)
+}
 
 ///|
 pub fn new_parquet_file(
@@ -405,13 +411,14 @@ pub impl Show for ParquetFile with fn output(self, logger) {
 pub extend ParquetFile with Show::{to_string, output}
 
 ///|
+#derive(Debug)
 pub struct ParquetColumnarFile {
   columns : Array[Column]
   column_data : Array[ParquetColumnData]
   row_count : Int32
   mut column_values_cache : Array[Array[Value]]?
   created_by : String?
-} derive(Debug)
+}
 
 ///|
 pub fn new_parquet_columnar_file(

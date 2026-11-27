@@ -11,7 +11,7 @@
 ///|
 priv struct LeafCursor {
   leaf : @parquet.LeafColumn
-  mut pos : Int
+  mut pos : Int32
 }
 
 ///|
@@ -75,9 +75,7 @@ fn cursor_for_key(cursors : Array[LeafCursor]) -> LeafCursor raise DeltaError {
 }
 
 ///|
-fn cursor_for_value(
-  cursors : Array[LeafCursor],
-) -> LeafCursor raise DeltaError {
+fn cursor_for_value(cursors : Array[LeafCursor]) -> LeafCursor raise DeltaError {
   for c in cursors {
     let n = c.leaf.path.length()
     if n > 0 && c.leaf.path[n - 1] == "value" {
@@ -325,7 +323,7 @@ pub fn shred_rows(
 ) -> Array[Array[Cell]] raise DeltaError {
   let cursors : Array[LeafCursor] = []
   for leaf in leaves {
-    cursors.push({ leaf, pos: 0 })
+    cursors.push({ leaf, pos: 0, })
   }
   let columns : Array[Array[Cell]] = []
   for f in schema.fields {
@@ -382,7 +380,7 @@ pub fn read_snapshot_shredded(
   let fields = snapshot.metadata.schema.fields
   let columns : Array[ReadColumn] = []
   for f in fields {
-    columns.push({ name: f.name, type_: f.type_, cells: [] })
+    columns.push({ name: f.name, type_: f.type_, cells: [], })
   }
   let max_rows = match limit {
     Some(l) => l
@@ -434,5 +432,5 @@ pub fn read_snapshot_shredded(
     }
     row_count = row_count + take
   }
-  { columns, row_count, files_read }
+  { columns, row_count, files_read, }
 }

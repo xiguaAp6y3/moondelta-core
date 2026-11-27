@@ -11,7 +11,7 @@
 ///   任一步失败保留 intent 供下次重试；提交成功不会因清理失败被改报失败。
 
 ///|
-struct RecoverySink {
+priv struct RecoverySink {
   entries : Array[RecoveryEntry]
   mut deleted : Int32
 }
@@ -57,9 +57,13 @@ fn sink_delete(
         sink.entries.push({ txn_id, version, path, action: "delete", reason, })
         sink.deleted = sink.deleted + 1
       } else {
-        sink.entries.push(
-          { txn_id, version, path, action: "delete", reason: reason + " (already absent)", },
-        )
+        sink.entries.push({
+          txn_id,
+          version,
+          path,
+          action: "delete",
+          reason: reason + " (already absent)",
+        })
       }
       true
     }
@@ -82,7 +86,9 @@ fn count_entries(entries : Array[RecoveryEntry], action : String) -> Int32 {
 /// 返回 (保护路径, 日志是否完整可解析)。任何解析失败都让日志判为不完整。
 fn collect_protected_paths(root : String) -> (Array[String], Bool) {
   let protected_paths : Array[String] = []
-  let versions = list_versions(root) catch { _ => return (protected_paths, false) }
+  let versions = list_versions(root) catch {
+    _ => return (protected_paths, false)
+  }
   if versions.length() == 0 || versions[0] != 0 {
     return (protected_paths, false)
   }
@@ -137,12 +143,13 @@ fn file_digest(path : String) -> String? {
   Some(sha256_hex(bytes))
 }
 
+///|
 /// Reject a symlink in any path component, including directories. Checking
 /// only the final name would allow a relative intent path to escape the table.
 fn path_has_symlink_component(root : String, relative : String) -> Bool {
   let mut current = root
   for segment in relative.split("/") {
-    current = current + "/" + segment.to_string()
+    current = current + "/" + segment.to_owned()
     if @fs.path_exists(current) &&
       (is_symlink_checked(current) catch { _ => true }) {
       return true
@@ -186,14 +193,18 @@ fn evaluate_intent(
         unresolved = Some("the commit at the target version cannot be read")
     }
   } else if !log_complete {
-    unresolved = Some("the JSON log is incomplete; absence of the commit proves nothing")
+    unresolved = Some(
+      "the JSON log is incomplete; absence of the commit proves nothing",
+    )
   } else {
     let latest = match latest_log_version(root) {
       Some(v) => v
       None => -1
     }
     if latest >= intent.version {
-      unresolved = Some("a later version exists without this transaction's commit")
+      unresolved = Some(
+        "a later version exists without this transaction's commit",
+      )
     }
   }
 
@@ -214,8 +225,20 @@ fn evaluate_intent(
   }
   match symlinked {
     Some(relative) => {
-      sink_keep(sink, txn, intent.version, relative, "symbolic link is never deleted or followed")
-      sink_keep(sink, txn, intent.version, intent_path(root, txn), "linked transaction entry kept for manual review")
+      sink_keep(
+        sink,
+        txn,
+        intent.version,
+        relative,
+        "symbolic link is never deleted or followed",
+      )
+      sink_keep(
+        sink,
+        txn,
+        intent.version,
+        intent_path(root, txn),
+        "linked transaction entry kept for manual review",
+      )
       return
     }
     None => ()
@@ -223,7 +246,13 @@ fn evaluate_intent(
 
   match unresolved {
     Some(reason) => {
-      sink_keep(sink, txn, intent.version, intent_path(root, txn), "unresolved: " + reason)
+      sink_keep(
+        sink,
+        txn,
+        intent.version,
+        intent_path(root, txn),
+        "unresolved: " + reason,
+      )
       return
     }
     None => ()
@@ -231,8 +260,7 @@ fn evaluate_intent(
 
   let mut clean = true
   // 临时名只属于本事务；提交确认后可无条件清理。
-  clean =
-    sink_delete(
+  clean = sink_delete(
       sink,
       txn,
       intent.version,
@@ -243,8 +271,7 @@ fn evaluate_intent(
     clean
   match intent.data_temp {
     Some(relative) =>
-      clean =
-        sink_delete(
+      clean = sink_delete(
           sink,
           txn,
           intent.version,
@@ -307,17 +334,14 @@ fn evaluate_intent(
       } else {
         let absolute = root + "/" + relative
         if @fs.path_exists(absolute) {
-          let size = file_size_checked(absolute) catch {
-            _ => -1L
-          }
+          let size = file_size_checked(absolute) catch { _ => -1L }
           let digest = file_digest(absolute)
           let matches = match digest {
             Some(d) => d == intent.data_digest.unwrap_or("")
             None => false
           }
           if size == intent.data_length && matches {
-            clean =
-              sink_delete(
+            clean = sink_delete(
                 sink,
                 txn,
                 intent.version,
@@ -341,8 +365,7 @@ fn evaluate_intent(
     None => ()
   }
   if clean {
-    clean =
-      sink_delete(
+    clean = sink_delete(
         sink,
         txn,
         intent.version,
@@ -395,11 +418,7 @@ fn report_unowned_temporaries(
       if !name.contains(".moondelta-tmp-") && !name.has_prefix("mdt") {
         continue
       }
-      let relative = if directory == root {
-        name
-      } else {
-        "_delta_log/" + name
-      }
+      let relative = if directory == root { name } else { "_delta_log/" + name }
       if owned.contains(relative) {
         continue
       }
@@ -456,28 +475,23 @@ fn table_state_is_supported(root : String) -> Bool {
 
 ///|
 /// 在已持独占锁的前提下扫描并（按需）执行清理。
-fn plan_recovery(root : String, apply : Bool) -> RecoveryReport raise DeltaError {
+fn plan_recovery(
+  root : String,
+  apply : Bool,
+) -> RecoveryReport raise DeltaError {
   let (protected_paths, collected_complete) = collect_protected_paths(root)
   let mut log_complete = collected_complete
-  let sink : RecoverySink = { entries: [], deleted: 0 }
+  let sink : RecoverySink = { entries: [], deleted: 0, }
   if has_multipart_checkpoint(root) {
     log_complete = false
     sink_keep(
-      sink,
-      "",
-      -1,
-      root,
-      "multi-part or nonstandard checkpoint names are not interpreted; deletion is disabled",
+      sink, "", -1, root, "multi-part or nonstandard checkpoint names are not interpreted; deletion is disabled",
     )
   }
   if log_complete && !table_state_is_supported(root) {
     log_complete = false
     sink_keep(
-      sink,
-      "",
-      -1,
-      root,
-      "table state is outside the supported reader v1 subset; all deletions are disabled",
+      sink, "", -1, root, "table state is outside the supported reader v1 subset; all deletions are disabled",
     )
   }
   let names = list_intent_dir(root)
@@ -493,7 +507,7 @@ fn plan_recovery(root : String, apply : Bool) -> RecoveryReport raise DeltaError
       )
       continue
     }
-    let txn_id = name.substring(start=0, end=32)
+    let txn_id = name[:32].to_owned()
     if !is_txn_id(txn_id) {
       sink_keep(
         sink,
@@ -506,7 +520,9 @@ fn plan_recovery(root : String, apply : Bool) -> RecoveryReport raise DeltaError
     }
     let path = intents_dir(root) + "/" + name
     if (is_symlink_checked(path) catch { _ => true }) {
-      sink_keep(sink, txn_id, -1, path, "symbolic link in the maintenance directory; preserved")
+      sink_keep(
+        sink, txn_id, -1, path, "symbolic link in the maintenance directory; preserved",
+      )
       continue
     }
     let parsed : TxnIntent? = Some(parse_txn_intent(read_text(path), txn_id)) catch {
@@ -605,9 +621,14 @@ pub fn managed_table(root : String) -> Bool {
 ///|
 /// 显式启用/停用受管策略。启用是“该目录下的写入方都遵守维护锁”的人工承诺，
 /// 不是根据目录内容或文件年龄自动推断的。
-pub fn set_managed_table(root : String, managed : Bool) -> Unit raise DeltaError {
+pub fn set_managed_table(
+  root : String,
+  managed : Bool,
+) -> Unit raise DeltaError {
   if !@fs.path_exists(log_dir(root)) {
-    raise DeltaError::NotFound("'\{root}' is not a Delta table (no _delta_log directory)")
+    raise DeltaError::NotFound(
+      "'\{root}' is not a Delta table (no _delta_log directory)",
+    )
   }
   let lock = acquire_exclusive_lock(root)
   errdefer release_table_lock(lock)
@@ -617,7 +638,8 @@ pub fn set_managed_table(root : String, managed : Bool) -> Unit raise DeltaError
       policy_path(root),
       @utf8.encode("{\"formatVersion\":1,\"managed\":true}"),
     ) catch {
-      AlreadyExists(_) => raise DeltaError::IoError(
+      AlreadyExists(_) =>
+        raise DeltaError::IoError(
           "managed policy file '\{policy_path(root)}' already exists but could not be replaced",
         )
       err => raise err
@@ -640,7 +662,11 @@ fn auto_recover_managed(root : String) -> Unit {
     None => ()
     Some(handle) => {
       if managed_table(root) {
-        ignore(plan_recovery(root, true) catch { _ => empty_recovery_report(false, true) })
+        ignore(
+          plan_recovery(root, true) catch {
+            _ => empty_recovery_report(false, true)
+          },
+        )
       }
       release_table_lock(handle)
     }
@@ -650,9 +676,14 @@ fn auto_recover_managed(root : String) -> Unit {
 ///|
 /// 保守恢复入口。默认 `dry_run = true`；只有显式受管表在 `dry_run = false`
 /// 时才可能真正删除文件。锁忙返回明确结果，不等待。
-pub fn recover_table(root : String, dry_run : Bool) -> RecoveryReport raise DeltaError {
+pub fn recover_table(
+  root : String,
+  dry_run : Bool,
+) -> RecoveryReport raise DeltaError {
   if !@fs.path_exists(log_dir(root)) {
-    raise DeltaError::NotFound("'\{root}' is not a Delta table (no _delta_log directory)")
+    raise DeltaError::NotFound(
+      "'\{root}' is not a Delta table (no _delta_log directory)",
+    )
   }
   let managed_before_lock = managed_table(root)
   let lock = try_acquire_exclusive_lock(root)
@@ -674,11 +705,9 @@ pub fn recover_table(root : String, dry_run : Bool) -> RecoveryReport raise Delt
     Some(handle) => {
       let managed = managed_table(root)
       let apply = !dry_run && managed
-      let report = plan_recovery(root, apply) catch {
-        err => {
-          release_table_lock(handle)
-          raise err
-        }
+      let report = {
+        errdefer release_table_lock(handle)
+        plan_recovery(root, apply)
       }
       release_table_lock(handle)
       if !dry_run && !managed {

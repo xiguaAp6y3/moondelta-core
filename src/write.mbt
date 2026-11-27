@@ -43,7 +43,8 @@ fn json_object_empty() -> String {
 
 ///|
 /// 单测/故障注入用的确定性中断点。公开 API 始终传 `TxnNoFault`。
-enum TxnFault {
+#warnings("-unused_constructor")
+priv enum TxnFault {
   TxnNoFault
   /// intent 已持久发布，尚未创建任何被管理文件
   TxnAbortAfterIntent
@@ -168,7 +169,10 @@ pub fn ensure_dir(path : String) -> Unit raise DeltaError {
     }
     if !@fs.path_exists(current) {
       @fs.create_dir(current) catch {
-        @fs.IOError(msg) => if !@fs.path_exists(current) { raise DeltaError::IoError(msg) }
+        @fs.IOError(msg) =>
+          if !@fs.path_exists(current) {
+            raise DeltaError::IoError(msg)
+          }
       }
     }
     sync_directory_entry(current)
@@ -527,7 +531,8 @@ fn append_rows_locked(
     "commit-publish",
     true,
   ) catch {
-    AlreadyExists(_) => raise DeltaError::CommitConflict(root + "/" + commit_path)
+    AlreadyExists(_) =>
+      raise DeltaError::CommitConflict(root + "/" + commit_path)
     err => raise err
   }
   match fault {

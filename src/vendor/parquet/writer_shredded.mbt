@@ -45,12 +45,20 @@ fn encode_data_page_shredded(leaf : WriteLeaf) -> Bytes raise ParquetError {
     }
   }
   let rep_bytes = if leaf.max_repetition_level > 0 {
-    encode_rle_levels(leaf.rep_levels, bit_width(leaf.max_repetition_level), true)
+    encode_rle_levels(
+      leaf.rep_levels,
+      bit_width(leaf.max_repetition_level),
+      true,
+    )
   } else {
     Default::default()
   }
   let def_bytes = if leaf.max_definition_level > 0 {
-    encode_rle_levels(leaf.def_levels, bit_width(leaf.max_definition_level), true)
+    encode_rle_levels(
+      leaf.def_levels,
+      bit_width(leaf.max_definition_level),
+      true,
+    )
   } else {
     Default::default()
   }
@@ -73,7 +81,9 @@ fn encode_data_page_shredded(leaf : WriteLeaf) -> Bytes raise ParquetError {
 }
 
 ///|
-fn writer_type_code_or_invalid(column_type : ColumnType) -> Int32 raise ParquetError {
+fn writer_type_code_or_invalid(
+  column_type : ColumnType,
+) -> Int32 raise ParquetError {
   match column_type {
     Int32 | Date => parquet_type_int32
     Int64 | TimestampMicros64 => parquet_type_int64
@@ -89,7 +99,7 @@ fn writer_type_code_or_invalid(column_type : ColumnType) -> Int32 raise ParquetE
 }
 
 ///|
-fn count_schema_nodes(nodes : Array[WriteNode]) -> Int {
+fn count_schema_nodes(nodes : Array[WriteNode]) -> Int32 {
   let mut n = 0
   for node in nodes {
     n = n + 1
@@ -151,20 +161,6 @@ fn write_schema_elements(
     element.end_struct()
     footer.sink.push_bytes(element.write_bytes()[:])
     write_schema_elements(footer, node.children)
-  }
-}
-
-///|
-fn collect_write_leaves(
-  nodes : Array[WriteNode],
-  out : Array[WriteLeaf],
-) -> Unit raise ParquetError {
-  for node in nodes {
-    match node.column_type {
-      Some(_) =>
-        unsupported("write_bytes_shredded requires leaves at the top array")
-      None => collect_write_leaves(node.children, out)
-    }
   }
 }
 

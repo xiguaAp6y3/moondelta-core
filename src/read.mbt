@@ -1,5 +1,6 @@
 ///|
 /// 读取路径的统一单元格表示（将 parquet 的值收敛成 Delta 语义类型）
+#derive(Debug)
 pub(all) enum Cell {
   CellI32(Int32)
   CellI64(Int64)
@@ -14,21 +15,23 @@ pub(all) enum Cell {
   CellStruct(Array[(String, Cell)])
   CellList(Array[Cell])
   CellMap(Array[(Cell, Cell)])
-} derive(Debug)
+}
 
 ///|
+#derive(Debug)
 pub(all) struct ReadColumn {
   name : String
   type_ : DeltaType
   cells : Array[Cell]
-} derive(Debug)
+}
 
 ///|
+#derive(Debug)
 pub(all) struct ReadResult {
   columns : Array[ReadColumn]
   row_count : Int32
   files_read : Int32
-} derive(Debug)
+}
 
 ///|
 /// parquet 值 → Cell
@@ -98,21 +101,20 @@ fn partition_value_of(file : AddFile, name : String) -> String? {
 fn partition_date_days(raw : String) -> Int32 raise DeltaError {
   let parts = Array::from_iter(raw.split("-"))
   if parts.length() == 1 {
-    return @string.parse_int(raw, base=10) catch {
-      _ =>
-        raise DeltaError::ParseError("invalid date partition value '\{raw}'")
+    return @string.parse_int(raw, radix=10) catch {
+      _ => raise DeltaError::ParseError("invalid date partition value '\{raw}'")
     }
   }
   if parts.length() != 3 {
     raise DeltaError::ParseError("invalid date partition value '\{raw}'")
   }
-  let year = @string.parse_int(parts[0], base=10) catch {
+  let year = @string.parse_int(parts[0], radix=10) catch {
     _ => raise DeltaError::ParseError("invalid date partition value '\{raw}'")
   }
-  let month = @string.parse_int(parts[1], base=10) catch {
+  let month = @string.parse_int(parts[1], radix=10) catch {
     _ => raise DeltaError::ParseError("invalid date partition value '\{raw}'")
   }
-  let day = @string.parse_int(parts[2], base=10) catch {
+  let day = @string.parse_int(parts[2], radix=10) catch {
     _ => raise DeltaError::ParseError("invalid date partition value '\{raw}'")
   }
   if month < 1 || month > 12 || day < 1 || day > 31 {
@@ -135,7 +137,7 @@ fn cell_from_partition(ty : DeltaType, raw : String) -> Cell raise DeltaError {
         if ty is DateType {
           partition_date_days(raw)
         } else {
-          @string.parse_int(raw, base=10) catch {
+          @string.parse_int(raw, radix=10) catch {
             _ =>
               raise DeltaError::ParseError(
                 "invalid \{delta_type_name(ty)} partition value '\{raw}'",
@@ -145,7 +147,7 @@ fn cell_from_partition(ty : DeltaType, raw : String) -> Cell raise DeltaError {
       )
     Int64Type =>
       CellI64(
-        @string.parse_int64(raw, base=10) catch {
+        @string.parse_int64(raw, radix=10) catch {
           _ =>
             raise DeltaError::ParseError(
               "invalid int64 partition value '\{raw}'",
@@ -154,7 +156,7 @@ fn cell_from_partition(ty : DeltaType, raw : String) -> Cell raise DeltaError {
       )
     TimestampType =>
       CellTs(
-        @string.parse_int64(raw, base=10) catch {
+        @string.parse_int64(raw, radix=10) catch {
           _ =>
             raise DeltaError::ParseError(
               "timestamp partition value must be microseconds since epoch: '\{raw}'",
@@ -187,9 +189,7 @@ fn cell_from_partition(ty : DeltaType, raw : String) -> Cell raise DeltaError {
       } else if raw == "false" {
         CellBool(false)
       } else {
-        raise DeltaError::ParseError(
-          "invalid boolean partition value '\{raw}'",
-        )
+        raise DeltaError::ParseError("invalid boolean partition value '\{raw}'")
       }
     StringType => CellStr(raw)
     _ =>

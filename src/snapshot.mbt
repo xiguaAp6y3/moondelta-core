@@ -1,6 +1,11 @@
 ///|
 fn default_protocol() -> Protocol {
-  { min_reader_version: 1, min_writer_version: 1, reader_features: [], writer_features: [], }
+  {
+    min_reader_version: 1,
+    min_writer_version: 1,
+    reader_features: [],
+    writer_features: [],
+  }
 }
 
 ///|
@@ -61,10 +66,7 @@ fn stats_num_records(stats : String?) -> Int64 raise DeltaError {
   match stats {
     Some(s) => {
       let j = @json.parse(s) catch {
-        _ =>
-          raise DeltaError::ParseError(
-            "add.stats is not valid JSON: '\{s}'",
-          )
+        _ => raise DeltaError::ParseError("add.stats is not valid JSON: '\{s}'")
       }
       match json_field_int64(j, "numRecords") {
         Some(v) => v
@@ -78,6 +80,7 @@ fn stats_num_records(stats : String?) -> Int64 raise DeltaError {
   }
 }
 
+///|
 fn feature_list_text(names : Array[String]) -> String {
   let sb = StringBuilder()
   let mut i = 0
@@ -163,7 +166,7 @@ pub fn DeltaTable::current_version(self : DeltaTable) -> Int32 raise DeltaError 
 }
 
 ///|
-struct ReplayState {
+priv struct ReplayState {
   mut protocol : Protocol
   mut metadata : TableInfo
   files : Array[AddFile]

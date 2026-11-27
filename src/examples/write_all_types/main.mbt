@@ -29,16 +29,36 @@ fn main {
     },
   )
   let columns : Array[@delta.ReadColumn] = [
-    { name: "b", type_: @delta.ByteType, cells: [@delta.CellI32(7), @delta.CellNull] },
-    { name: "s", type_: @delta.ShortType, cells: [@delta.CellI32(300), @delta.CellNull] },
-    { name: "i", type_: @delta.Int32Type, cells: [@delta.CellI32(42), @delta.CellNull] },
+    {
+      name: "b",
+      type_: @delta.ByteType,
+      cells: [@delta.CellI32(7), @delta.CellNull],
+    },
+    {
+      name: "s",
+      type_: @delta.ShortType,
+      cells: [@delta.CellI32(300), @delta.CellNull],
+    },
+    {
+      name: "i",
+      type_: @delta.Int32Type,
+      cells: [@delta.CellI32(42), @delta.CellNull],
+    },
     {
       name: "l",
       type_: @delta.Int64Type,
       cells: [@delta.CellI64(123456789L), @delta.CellNull],
     },
-    { name: "f", type_: @delta.FloatType, cells: [@delta.CellF32(1.5), @delta.CellNull] },
-    { name: "d", type_: @delta.DoubleType, cells: [@delta.CellF64(2.25), @delta.CellNull] },
+    {
+      name: "f",
+      type_: @delta.FloatType,
+      cells: [@delta.CellF32(1.5), @delta.CellNull],
+    },
+    {
+      name: "d",
+      type_: @delta.DoubleType,
+      cells: [@delta.CellF64(2.25), @delta.CellNull],
+    },
     {
       name: "bo",
       type_: @delta.BooleanType,
@@ -54,7 +74,11 @@ fn main {
       type_: @delta.BinaryType,
       cells: [@delta.CellBin(b"raw"), @delta.CellNull],
     },
-    { name: "dt", type_: @delta.DateType, cells: [@delta.CellI32(20454), @delta.CellNull] },
+    {
+      name: "dt",
+      type_: @delta.DateType,
+      cells: [@delta.CellI32(20454), @delta.CellNull],
+    },
     {
       name: "ts",
       type_: @delta.TimestampType,

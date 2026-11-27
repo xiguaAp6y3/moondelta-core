@@ -1,36 +1,40 @@
 ///|
 /// 比较运算符（用于文件级 min/max 统计剪枝）
+#derive(Eq, Debug)
 pub(all) enum CompareOp {
   EqV
   GtV
   GeV
   LtV
   LeV
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct ColumnPredicate {
   column : String
   op : CompareOp
   value : Double
-} derive(Eq, Debug)
+}
 
 ///|
 /// 扫描过滤条件：分区等值过滤 + 单列统计剪枝
+#derive(Eq, Debug)
 pub(all) struct ScanFilter {
   partitions : Array[(String, String)]
   predicate : ColumnPredicate?
-} derive(Eq, Debug)
+}
 
 ///|
 /// 扫描结果（不读数据文件，只做文件级规划）
+#derive(Eq, Debug)
 pub(all) struct ScanReport {
   files : Array[AddFile]
   skipped_partition : Int32
   skipped_stats : Int32
   matched_rows : Int64
   matched_bytes : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 fn partition_matches(f : AddFile, wanted : Array[(String, String)]) -> Bool {

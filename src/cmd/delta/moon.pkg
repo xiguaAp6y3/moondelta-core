@@ -1,8 +1,9 @@
 import {
-  "xiguaAp6y3/moondelta-core" @delta,
+  "xiguaAp6y3/moondelta-core" @moondelta,
   "moonbitlang/core/env",
   "moonbitlang/core/string",
   "moonbitlang/x/fs",
-  "moonbitlang/x/sys" @sys,
+  "moonbitlang/x/sys",
 }
+
 pkgtype(kind: "executable")

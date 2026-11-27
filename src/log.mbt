@@ -62,7 +62,9 @@ pub fn write_text_new(path : String, content : String) -> Unit raise DeltaError 
   atomic_write_file(path, @utf8.encode(content)) catch {
     AlreadyExists(_) => raise DeltaError::CommitConflict(path)
     PublishOutcomeUnknown(txn, version, unknown_path, phase, code) =>
-      raise DeltaError::CommitOutcomeUnknown(txn, version, unknown_path, phase, code)
+      raise DeltaError::CommitOutcomeUnknown(
+        txn, version, unknown_path, phase, code,
+      )
     err => raise err
   }
 }
@@ -82,10 +84,7 @@ pub fn list_versions(root : String) -> Array[Int32] raise DeltaError {
   for name in names {
     if name.has_suffix(".json") && !name.has_prefix(".") {
       match parse_log_name(name) {
-        Some(v) =>
-          if !out.contains(v) {
-            out.push(v)
-          }
+        Some(v) => if !out.contains(v) { out.push(v) }
         None =>
           raise DeltaError::ParseError(
             "invalid _delta_log file name '\{name}' under '\{root}' (expected 20-digit zero-padded '<version>.json')",
@@ -118,7 +117,9 @@ pub fn read_actions(
     out.push(parse_action(line, version))
   }
   if out.length() == 0 {
-    raise DeltaError::ParseError("log version \{version} contains no actions (empty or interrupted commit)")
+    raise DeltaError::ParseError(
+      "log version \{version} contains no actions (empty or interrupted commit)",
+    )
   }
   out
 }

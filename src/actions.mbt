@@ -12,7 +12,10 @@ fn require_string(
 }
 
 ///|
-fn parse_feature_names(j : Json, key : String) -> Array[String] raise DeltaError {
+fn parse_feature_names(
+  j : Json,
+  key : String,
+) -> Array[String] raise DeltaError {
   let out : Array[String] = []
   match json_field_array(j, key) {
     Some(arr) =>
@@ -42,7 +45,12 @@ fn parse_protocol(j : Json) -> Protocol raise DeltaError {
   }
   let reader_features = parse_feature_names(j, "readerFeatures")
   let writer_features = parse_feature_names(j, "writerFeatures")
-  { min_reader_version: min_reader, min_writer_version: min_writer, reader_features, writer_features, }
+  {
+    min_reader_version: min_reader,
+    min_writer_version: min_writer,
+    reader_features,
+    writer_features,
+  }
 }
 
 ///|
@@ -109,8 +117,7 @@ pub fn decode_action_path(encoded : String) -> String raise DeltaError {
 /// remove，过度编码会让它们看不到我们的 add。
 pub fn encode_action_path(path : String) -> String {
   let hex : Array[Char] = [
-    '0', '1', '2', '3', '4', '5', '6', '7',
-    '8', '9', 'A', 'B', 'C', 'D', 'E', 'F',
+    '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F',
   ]
   let sb = StringBuilder()
   for byte in @utf8.encode(path) {
@@ -162,7 +169,15 @@ pub fn parse_add(j : Json) -> AddFile raise DeltaError {
     None => None
   }
   let has_deletion_vector = json_field(j, "deletionVector") is Some(_)
-  { path, partition_values, size, modification_time, data_change, stats, has_deletion_vector, }
+  {
+    path,
+    partition_values,
+    size,
+    modification_time,
+    data_change,
+    stats,
+    has_deletion_vector,
+  }
 }
 
 ///|
@@ -192,8 +207,7 @@ fn parse_txn(j : Json) -> Txn raise DeltaError {
   let app_id = require_string(j, "appId", "txn")
   let version = match json_field_int64(j, "version") {
     Some(v) => v
-    None =>
-      raise DeltaError::ParseError("txn: missing int64 field 'version'")
+    None => raise DeltaError::ParseError("txn: missing int64 field 'version'")
   }
   { app_id, version, }
 }

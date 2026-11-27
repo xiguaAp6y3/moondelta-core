@@ -51,7 +51,7 @@ fn fail(message : String) -> Unit {
 
 ///|
 fn cmd_inspect(root : String) -> Bool {
-  let table = @delta.DeltaTable::open(root) catch {
+  let table = @moondelta.DeltaTable::open(root) catch {
     err => {
       fail("\{err}")
       return false
@@ -102,7 +102,7 @@ fn cmd_inspect(root : String) -> Bool {
   println("schema:")
   for f in snapshot.metadata.schema.fields {
     let nn = if f.nullable { "" } else { " (not null)" }
-    println("  " + f.name + ": " + @delta.delta_type_name(f.type_) + nn)
+    println("  " + f.name + ": " + @moondelta.delta_type_name(f.type_) + nn)
   }
   match checkpoint {
     Some(cp) => println("last checkpoint  : version=" + cp.version.to_string())
@@ -124,7 +124,7 @@ fn cmd_inspect(root : String) -> Bool {
 
 ///|
 fn cmd_history(root : String) -> Bool {
-  let table = @delta.DeltaTable::open(root) catch {
+  let table = @moondelta.DeltaTable::open(root) catch {
     err => {
       fail("\{err}")
       return false
@@ -153,9 +153,9 @@ fn cmd_history(root : String) -> Bool {
 }
 
 ///|
-fn parse_where(text : String) -> @delta.ColumnPredicate? {
+fn parse_where(text : String) -> @moondelta.ColumnPredicate? {
   let cleaned = text.replace_all(old=" ", new="")
-  let ops : Array[(String, @delta.CompareOp)] = [
+  let ops : Array[(String, @moondelta.CompareOp)] = [
     (">=", GeV),
     ("<=", LeV),
     (">", GtV),
@@ -188,9 +188,9 @@ fn parse_where(text : String) -> @delta.ColumnPredicate? {
 
 ///|
 /// 解析 scan 的选项。返回 None 表示参数错误（已输出错误信息）。
-fn parse_scan_options(rest : Array[String]) -> (@delta.ScanFilter)? {
+fn parse_scan_options(rest : Array[String]) -> @moondelta.ScanFilter? {
   let partitions : Array[(String, String)] = []
-  let mut predicate : @delta.ColumnPredicate? = None
+  let mut predicate : @moondelta.ColumnPredicate? = None
   let mut i = 0
   while i < rest.length() {
     if rest[i] == "--partition" {
@@ -229,7 +229,7 @@ fn parse_scan_options(rest : Array[String]) -> (@delta.ScanFilter)? {
 
 ///|
 fn cmd_scan(root : String, rest : Array[String]) -> Bool {
-  let table = @delta.DeltaTable::open(root) catch {
+  let table = @moondelta.DeltaTable::open(root) catch {
     err => {
       fail("\{err}")
       return false
@@ -245,7 +245,7 @@ fn cmd_scan(root : String, rest : Array[String]) -> Bool {
     Some(f) => f
     None => return false
   }
-  let report = @delta.scan(snapshot, filter) catch {
+  let report = @moondelta.scan(snapshot, filter) catch {
     err => {
       fail("\{err}")
       return false
@@ -277,7 +277,7 @@ fn cmd_scan(root : String, rest : Array[String]) -> Bool {
 
 ///|
 fn cmd_read(root : String, rest : Array[String]) -> Bool {
-  let table = @delta.DeltaTable::open(root) catch {
+  let table = @moondelta.DeltaTable::open(root) catch {
     err => {
       fail("\{err}")
       return false
@@ -298,7 +298,7 @@ fn cmd_read(root : String, rest : Array[String]) -> Bool {
         return false
       }
       limit = Some(
-        @string.parse_int(rest[i + 1], base=10) catch {
+        @string.parse_int(rest[i + 1], radix=10) catch {
           _ => {
             fail("invalid --limit")
             return false
@@ -311,7 +311,7 @@ fn cmd_read(root : String, rest : Array[String]) -> Bool {
       return false
     }
   }
-  let result = @delta.read_snapshot(root, snapshot, limit) catch {
+  let result = @moondelta.read_snapshot(root, snapshot, limit) catch {
     err => {
       fail("\{err}")
       return false
@@ -327,7 +327,7 @@ fn cmd_read(root : String, rest : Array[String]) -> Bool {
   )
   let header : Array[String] = []
   for c in result.columns {
-    header.push(c.name + " (" + @delta.delta_type_name(c.type_) + ")")
+    header.push(c.name + " (" + @moondelta.delta_type_name(c.type_) + ")")
   }
   println(join(header, " | "))
   // Every row that was actually read is printed: `--limit` already bounds the
@@ -337,7 +337,7 @@ fn cmd_read(root : String, rest : Array[String]) -> Bool {
   while r < result.row_count {
     let cells : Array[String] = []
     for c in result.columns {
-      cells.push(@delta.cell_to_display(c.cells[r]))
+      cells.push(@moondelta.cell_to_display(c.cells[r]))
     }
     println(join(cells, " | "))
     r = r + 1
@@ -353,7 +353,7 @@ fn cmd_create(root : String, rest : Array[String]) -> Bool {
   }
   let schema_arg = rest[0]
   let schema_json = if @fs.path_exists(schema_arg) {
-    @delta.read_text(schema_arg) catch {
+    @moondelta.read_text(schema_arg) catch {
       err => {
         fail("\{err}")
         return false
@@ -379,7 +379,7 @@ fn cmd_create(root : String, rest : Array[String]) -> Bool {
       return false
     }
   }
-  let version = @delta.create_table(root, schema_json, partitions) catch {
+  let version = @moondelta.create_table(root, schema_json, partitions) catch {
     err => {
       fail("\{err}")
       return false
@@ -403,7 +403,7 @@ fn cmd_recover(root : String, rest : Array[String]) -> Bool {
       return false
     }
   }
-  let report = @delta.recover_table(root, not(apply)) catch {
+  let report = @moondelta.recover_table(root, !apply) catch {
     err => {
       fail("\{err}")
       return false
@@ -413,11 +413,14 @@ fn cmd_recover(root : String, rest : Array[String]) -> Bool {
   println("mode             : " + (if apply { "apply" } else { "dry-run" }))
   println(
     "managed policy   : " +
-    (if report.managed { "yes (explicitly managed)" } else { "no (preview only)" }),
+    (if report.managed {
+      "yes (explicitly managed)"
+    } else {
+      "no (preview only)"
+    }),
   )
   println(
-    "maintenance lock : " +
-    (if report.lock_busy { "busy" } else { "acquired" }),
+    "maintenance lock : " + (if report.lock_busy { "busy" } else { "acquired" }),
   )
   println(
     "log continuity   : " +
@@ -430,17 +433,15 @@ fn cmd_recover(root : String, rest : Array[String]) -> Bool {
   println("deleted          : " + report.deleted.to_string())
   println("kept             : " + report.kept.to_string())
   for entry in report.entries {
-    println(
-      "  " + entry.action + " " + entry.path + "  (" + entry.reason + ")",
-    )
+    println("  " + entry.action + " " + entry.path + "  (" + entry.reason + ")")
   }
-  not(report.lock_busy)
+  !report.lock_busy
 }
 
 ///|
 /// `query`：只读事务结果查询，不删除、不回滚。
 fn cmd_query(root : String, txn_id : String) -> Bool {
-  let status = @delta.query_transaction(root, txn_id) catch {
+  let status = @moondelta.query_transaction(root, txn_id) catch {
     err => {
       fail("\{err}")
       return false
@@ -448,7 +449,7 @@ fn cmd_query(root : String, txn_id : String) -> Bool {
   }
   println("txn              : " + status.txn_id)
   println("target version   : " + status.version.to_string())
-  println("state            : " + @delta.txn_state_name(status.state))
+  println("state            : " + @moondelta.txn_state_name(status.state))
   println("phase            : " + status.phase)
   println("data path        : " + status.data_path)
   println("commit path      : " + status.commit_path)
@@ -468,7 +469,7 @@ fn cmd_manage(root : String, rest : Array[String]) -> Bool {
       return false
     }
   }
-  @delta.set_managed_table(root, managed) catch {
+  @moondelta.set_managed_table(root, managed) catch {
     err => {
       fail("\{err}")
       return false
@@ -576,7 +577,7 @@ fn main {
     usage()
     false
   }
-  if not(ok) {
+  if !ok {
     @sys.exit(1)
   }
 }

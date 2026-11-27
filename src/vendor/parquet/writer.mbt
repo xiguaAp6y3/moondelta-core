@@ -15,8 +15,15 @@ fn assert_flat_supported(file : ParquetFile) -> Unit raise ParquetError {
       unsupported("Repeated columns are not supported by the writer yet")
     }
     match column.column_type {
-      Int32 | Date | Int64 | TimestampMicros64 | Float | Double | String |
-      Binary | Boolean => ()
+      Int32
+      | Date
+      | Int64
+      | TimestampMicros64
+      | Float
+      | Double
+      | String
+      | Binary
+      | Boolean => ()
       _ => unsupported("This column type is not supported by the writer yet")
     }
   }
@@ -87,10 +94,6 @@ fn writer_type_code(column_type : ColumnType) -> Int32 raise ParquetError {
       )
       0
     }
-    _ => {
-      unsupported("This column type is not supported by the writer yet")
-      0
-    }
   }
 }
 
@@ -103,7 +106,10 @@ fn encode_plain_booleans(values : Array[Value]) -> Bytes raise ParquetError {
   for value in values {
     let one = match value {
       Value::Boolean(b) => b
-      _ => raise ParquetError::Unsupported("Boolean column received non-boolean value")
+      _ =>
+        raise ParquetError::Unsupported(
+          "Boolean column received non-boolean value",
+        )
     }
     if one {
       current_byte = current_byte | (1 << bit)

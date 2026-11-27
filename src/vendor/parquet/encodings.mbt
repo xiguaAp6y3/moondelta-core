@@ -573,76 +573,6 @@ fn decode_rle_hybrid(
 }
 
 ///|
-fn decode_delta_binary_packed(
-  data : Bytes,
-  start : Int32,
-) -> (Array[Int64], Int32) raise ParquetError {
-  let original_start = start
-  let data_len = data.length()
-  let (block_size, block_size_len) = read_varint32_at(data, start)
-  let start = start + block_size_len
-  let (miniblock_count, miniblock_len) = read_varint32_at(data, start)
-  let start = start + miniblock_len
-  let (total_count, total_count_len) = read_varint32_at(data, start)
-  let start = start + total_count_len
-  let (first_value, first_value_len) = read_zigzag_i64_at(data, start)
-  let mut offset = start + first_value_len
-  if block_size <= 0 || miniblock_count <= 0 || total_count <= 0 {
-    invalid_data("Invalid DELTA_BINARY_PACKED header")
-  }
-  let values_per_miniblock = block_size / miniblock_count
-  if values_per_miniblock <= 0 {
-    invalid_data("Invalid DELTA_BINARY_PACKED miniblock size")
-  }
-  let values : Array[Int64] = Array(capacity=total_count)
-  values.push(first_value)
-  let mut previous = first_value
-  let mut produced = 1
-  while produced < total_count {
-    let (min_delta, min_delta_len) = read_zigzag_i64_at(data, offset)
-    offset += min_delta_len
-    if offset + miniblock_count > data_len {
-      invalid_data("Unexpected end of delta miniblock widths")
-    }
-    let bit_widths_start = offset
-    offset += miniblock_count
-    let remaining = total_count - produced
-    if remaining >= block_size {
-      for miniblock_index in 0..<miniblock_count {
-        let bit_width = data[bit_widths_start + miniblock_index].to_int()
-        let byte_len = ceil_div(values_per_miniblock * bit_width, 8)
-        previous = append_lsb_bitpacked_deltas(
-          values, data, offset, bit_width, values_per_miniblock, min_delta, previous,
-        )
-        offset += byte_len
-      }
-      produced += block_size
-    } else {
-      let mut remaining = remaining
-      for miniblock_index in 0..<miniblock_count {
-        if remaining <= 0 {
-          break
-        }
-        let bit_width = data[bit_widths_start + miniblock_index].to_int()
-        let byte_len = ceil_div(values_per_miniblock * bit_width, 8)
-        let values_to_take = if remaining < values_per_miniblock {
-          remaining
-        } else {
-          values_per_miniblock
-        }
-        previous = append_lsb_bitpacked_deltas(
-          values, data, offset, bit_width, values_to_take, min_delta, previous,
-        )
-        offset += byte_len
-        produced += values_to_take
-        remaining -= values_to_take
-      }
-    }
-  }
-  (values, offset - original_start)
-}
-
-///|
 fn decode_delta_binary_packed_ints(
   data : Bytes,
   start : Int32,
@@ -1897,7 +1827,8 @@ fn decode_non_null_values(
     decode_plain_values(data, start, column, count)
   } else if encoding == encoding_delta_binary_packed {
     match column.column_type {
-      Int32 | Date => decode_delta_binary_packed_int32_values(data, start, count)
+      Int32 | Date =>
+        decode_delta_binary_packed_int32_values(data, start, count)
       Int64 => decode_delta_binary_packed_int64_values(data, start, count)
       TimestampMicros64 => {
         let (values, consumed) = decode_delta_binary_packed_int64_values(

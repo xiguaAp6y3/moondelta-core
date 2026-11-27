@@ -3649,29 +3649,6 @@ fn decode_column_chunk(
 }
 
 ///|
-fn build_rows(
-  column_count : Int32,
-  column_values : Array[Array[Value]],
-  row_count : Int32,
-) -> Array[Array[Value]] raise ParquetError {
-  for column_index in 0..<column_count {
-    if column_values[column_index].length() != row_count {
-      invalid_data("Column length mismatch while assembling rows")
-    }
-  }
-  let rows : Array[Array[Value]] = Array::makei(row_count, fn(_) {
-    Array::make(column_count, Null)
-  })
-  for column_index in 0..<column_count {
-    let column = column_values[column_index]
-    for row_index in 0..<row_count {
-      rows[row_index].unsafe_set(column_index, column[row_index])
-    }
-  }
-  rows
-}
-
-///|
 fn append_column_data(
   all_column_data : Array[ParquetColumnData],
   column_index : Int32,

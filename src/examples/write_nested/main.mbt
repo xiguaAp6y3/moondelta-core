@@ -26,24 +26,17 @@ fn main {
     }
   }
   println("created version \{created} at \{root}")
-  let name_t = @delta.NestedType(
-    kind="struct",
-    fields=[
-      { name: "name", type_: @delta.StringType, nullable: true },
-      { name: "age", type_: @delta.Int32Type, nullable: true },
-    ],
-  )
-  let tags_t = @delta.NestedType(
-    kind="array",
-    fields=[{ name: "element", type_: @delta.StringType, nullable: true }],
-  )
-  let attrs_t = @delta.NestedType(
-    kind="map",
-    fields=[
-      { name: "key", type_: @delta.StringType, nullable: false },
-      { name: "value", type_: @delta.StringType, nullable: true },
-    ],
-  )
+  let name_t = @delta.NestedType(kind="struct", fields=[
+    { name: "name", type_: @delta.StringType, nullable: true, },
+    { name: "age", type_: @delta.Int32Type, nullable: true, },
+  ])
+  let tags_t = @delta.NestedType(kind="array", fields=[
+    { name: "element", type_: @delta.StringType, nullable: true, },
+  ])
+  let attrs_t = @delta.NestedType(kind="map", fields=[
+    { name: "key", type_: @delta.StringType, nullable: false, },
+    { name: "value", type_: @delta.StringType, nullable: true, },
+  ])
   let columns : Array[@delta.ReadColumn] = [
     {
       name: "id",
@@ -65,10 +58,7 @@ fn main {
           ("age", @delta.CellI32(30)),
         ]),
         @delta.CellNull,
-        @delta.CellStruct([
-          ("name", @delta.CellNull),
-          ("age", @delta.CellNull),
-        ]),
+        @delta.CellStruct([("name", @delta.CellNull), ("age", @delta.CellNull)]),
         @delta.CellStruct([
           ("name", @delta.CellStr("bob")),
           ("age", @delta.CellNull),

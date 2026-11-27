@@ -39,10 +39,9 @@ fn parse_array_node(j : Json) -> DeltaType raise DeltaError {
     Some(b) => b
     None => true
   }
-  NestedType(
-    kind="array",
-    fields=[{ name: "element", type_: element_type, nullable: contains_null }],
-  )
+  NestedType(kind="array", fields=[
+    { name: "element", type_: element_type, nullable: contains_null, },
+  ])
 }
 
 ///|
@@ -60,13 +59,10 @@ fn parse_map_node(j : Json) -> DeltaType raise DeltaError {
     Some(b) => b
     None => true
   }
-  NestedType(
-    kind="map",
-    fields=[
-      { name: "key", type_: key_type, nullable: false },
-      { name: "value", type_: value_type, nullable: value_contains_null },
-    ],
-  )
+  NestedType(kind="map", fields=[
+    { name: "key", type_: key_type, nullable: false, },
+    { name: "value", type_: value_type, nullable: value_contains_null, },
+  ])
 }
 
 ///|
@@ -198,8 +194,17 @@ fn ensure_readable_type(name : String, ty : DeltaType) -> Unit raise DeltaError 
 /// 判断某个类型是否能由写入路径产出
 pub fn is_writable_type(ty : DeltaType) -> Bool {
   match ty {
-    ByteType | ShortType | Int32Type | Int64Type | FloatType | DoubleType |
-    BooleanType | StringType | BinaryType | DateType | TimestampType => true
+    ByteType
+    | ShortType
+    | Int32Type
+    | Int64Type
+    | FloatType
+    | DoubleType
+    | BooleanType
+    | StringType
+    | BinaryType
+    | DateType
+    | TimestampType => true
     _ => false
   }
 }

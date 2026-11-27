@@ -82,7 +82,10 @@ fn decode_data_page_v1_shredded(
   let mut offset = payload_offset
   let reps : Array[Int32] = if column.max_repetition_level > 0 {
     let (r, consumed) = decode_levels_v1(
-      data, offset, column.max_repetition_level, header.num_values,
+      data,
+      offset,
+      column.max_repetition_level,
+      header.num_values,
     )
     offset = offset + consumed
     r
@@ -91,7 +94,10 @@ fn decode_data_page_v1_shredded(
   }
   let defs : Array[Int32] = if column.max_definition_level > 0 {
     let (d, consumed) = decode_levels_v1(
-      data, offset, column.max_definition_level, header.num_values,
+      data,
+      offset,
+      column.max_definition_level,
+      header.num_values,
     )
     offset = offset + consumed
     d
@@ -100,11 +106,22 @@ fn decode_data_page_v1_shredded(
   }
   let non_null = count_levels_eq(defs, column.max_definition_level)
   let (dense, _) = decode_non_null_values(
-    data, offset, header.encoding, column, non_null, dictionary,
+    data,
+    offset,
+    header.encoding,
+    column,
+    non_null,
+    dictionary,
   )
   pair_slots_shredded(
-    slots, defs_out, reps_out, defs, reps, dense,
-    column.max_definition_level, header.num_values,
+    slots,
+    defs_out,
+    reps_out,
+    defs,
+    reps,
+    dense,
+    column.max_definition_level,
+    header.num_values,
   )
 }
 
@@ -148,11 +165,22 @@ fn decode_data_page_v2_shredded(
   }
   let non_null = count_levels_eq(defs, column.max_definition_level)
   let (dense, _) = decode_non_null_values(
-    value_data, value_offset, header.encoding, column, non_null, dictionary,
+    value_data,
+    value_offset,
+    header.encoding,
+    column,
+    non_null,
+    dictionary,
   )
   pair_slots_shredded(
-    slots, defs_out, reps_out, defs, reps, dense,
-    column.max_definition_level, header.num_values,
+    slots,
+    defs_out,
+    reps_out,
+    defs,
+    reps,
+    dense,
+    column.max_definition_level,
+    header.num_values,
   )
 }
 
@@ -194,8 +222,7 @@ fn decode_column_chunk_shredded(
       match page_header.data_page {
         Some(data_page) =>
           decode_data_page_v1_shredded(
-            slots, defs, reps, payload, page_data_offset, data_page, column,
-            dictionary,
+            slots, defs, reps, payload, page_data_offset, data_page, column, dictionary,
           )
         None => invalid_data("DATA_PAGE without data_page_header")
       }
@@ -231,8 +258,8 @@ fn decode_column_chunk_shredded(
             (data, value_offset)
           }
           decode_data_page_v2_shredded(
-            slots, defs, reps, data, payload_offset, data_page_v2, column,
-            dictionary, value_data, value_data_offset,
+            slots, defs, reps, data, payload_offset, data_page_v2, column, dictionary,
+            value_data, value_data_offset,
           )
         }
         None => invalid_data("DATA_PAGE_V2 without data_page_header_v2")

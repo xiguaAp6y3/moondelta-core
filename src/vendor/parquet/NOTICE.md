@@ -23,6 +23,16 @@ implementation is unchanged; the writer was extended in this repository (see bel
 3. Extended `writer.mbt` to support `BOOLEAN`, `FLOAT` and `DOUBLE` columns
    (plain encoding) plus `DATE` and `TIMESTAMP_MICROS` logical annotations.
    Upstream only wrote `INT32` / `INT64` / `BYTE_ARRAY` columns.
+4. Applied `moonc >= 1.0.0-rc1` compatibility and warning fixes (`2026-11-27`):
+   - `moon.pkg`: removed unused `moonbitlang/core/bench` import and gated
+     `moonbitlang/x/fs` behind `#cfg(any(target="native", target="wasm", target="wasm-gc"))`
+     to match `lib_io_default.mbt` (avoiding unused-import warnings on `js`).
+   - `error.mbt`, `types.mbt`: migrated trailing `} derive(...)` syntax to
+     leading `#derive(...)` attributes (`pkg.generated.mbti` unchanged).
+   - `encodings.mbt`, `reader.mbt`, `writer_shredded.mbt`: removed unused private
+     functions `decode_delta_binary_packed`, `build_rows`, and `collect_write_leaves`.
+   - `writer.mbt`: removed unreachable wildcard arm in `writer_type_code`.
+   - Formatted `src/vendor/parquet/` with `moon fmt`.
 
 ## License compliance
 
