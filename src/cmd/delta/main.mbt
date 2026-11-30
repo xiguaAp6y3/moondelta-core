@@ -545,27 +545,6 @@ fn main {
     } else {
       cmd_manage(rest[0], tail(rest, 1))
     }
-  } else if cmd == "recover" {
-    if rest.length() < 1 {
-      usage()
-      false
-    } else {
-      cmd_recover(rest[0], tail(rest, 1))
-    }
-  } else if cmd == "query" {
-    if rest.length() < 2 {
-      usage()
-      false
-    } else {
-      cmd_query(rest[0], rest[1])
-    }
-  } else if cmd == "manage" {
-    if rest.length() < 1 {
-      usage()
-      false
-    } else {
-      cmd_manage(rest[0], tail(rest, 1))
-    }
   } else if cmd == "create" {
     if rest.length() < 2 {
       usage()
