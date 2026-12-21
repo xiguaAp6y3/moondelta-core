@@ -6,7 +6,7 @@ fn usage() -> Unit {
   println("  delta inspect <table-root>")
   println("  delta history <table-root>")
   println(
-    "  delta scan    <table-root> [--partition k=v]... [--where col>=number]",
+    "  delta scan    <table-root> [--partition k=v]... [--partition-null col]... [--where col>=number]",
   )
   println("  delta read    <table-root> [--limit N]")
   println(
@@ -153,6 +153,28 @@ fn cmd_history(root : String) -> Bool {
 }
 
 ///|
+fn is_pure_decimal_int(raw : String) -> Bool {
+  if raw.length() == 0 {
+    return false
+  }
+  let mut i = 0
+  if raw[0] == '-' {
+    if raw.length() == 1 {
+      return false
+    }
+    i = 1
+  }
+  while i < raw.length() {
+    let code = raw[i].to_int()
+    if code < 48 || code > 57 {
+      return false
+    }
+    i = i + 1
+  }
+  true
+}
+
+///|
 fn parse_where(text : String) -> @moondelta.ColumnPredicate? {
   let cleaned = text.replace_all(old=" ", new="")
   let ops : Array[(String, @moondelta.CompareOp)] = [
@@ -167,15 +189,31 @@ fn parse_where(text : String) -> @moondelta.ColumnPredicate? {
     match cleaned.split_once(op_text) {
       Some(split) => {
         let (left, right) = split
-        let value = @string.parse_double(right) catch {
-          _ => {
-            fail("invalid number in --where: " + text)
-            return None
-          }
-        }
         if left.char_length() == 0 {
           fail("invalid --where expression, missing column: " + text)
           return None
+        }
+        let right_s = right.to_owned()
+        let value : @moondelta.PredicateValue = if is_pure_decimal_int(right_s) {
+          let iv = @string.parse_int64(right_s, radix=10) catch {
+            _ => {
+              fail("integer out of Int64 range in --where: " + text)
+              return None
+            }
+          }
+          @moondelta.IntVal(iv)
+        } else {
+          let dv = @string.parse_double(right_s) catch {
+            _ => {
+              fail("invalid number in --where: " + text)
+              return None
+            }
+          }
+          if dv.is_nan() || dv.is_inf() {
+            fail("non-finite number in --where: " + text)
+            return None
+          }
+          @moondelta.FloatVal(dv)
         }
         return Some({ column: left.to_owned(), op, value, })
       }
@@ -189,7 +227,7 @@ fn parse_where(text : String) -> @moondelta.ColumnPredicate? {
 ///|
 /// 解析 scan 的选项。返回 None 表示参数错误（已输出错误信息）。
 fn parse_scan_options(rest : Array[String]) -> @moondelta.ScanFilter? {
-  let partitions : Array[(String, String)] = []
+  let partitions : Array[(String, String?)] = []
   let mut predicate : @moondelta.ColumnPredicate? = None
   let mut i = 0
   while i < rest.length() {
@@ -201,13 +239,20 @@ fn parse_scan_options(rest : Array[String]) -> @moondelta.ScanFilter? {
       match rest[i + 1].split_once("=") {
         Some(split) => {
           let (k, v) = split
-          partitions.push((k.to_owned(), v.to_owned()))
+          partitions.push((k.to_owned(), Some(v.to_owned())))
         }
         None => {
           fail("invalid --partition, expected k=v")
           return None
         }
       }
+      i = i + 2
+    } else if rest[i] == "--partition-null" {
+      if i + 1 >= rest.length() || rest[i + 1].char_length() == 0 {
+        fail("--partition-null requires a column name")
+        return None
+      }
+      partitions.push((rest[i + 1], None))
       i = i + 2
     } else if rest[i] == "--where" {
       if i + 1 >= rest.length() {

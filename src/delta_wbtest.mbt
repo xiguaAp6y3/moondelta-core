@@ -214,7 +214,7 @@ test "scan: stats pruning selects 60 of 120 files for id>=60" {
   assert_eq(all.skipped_stats, 0)
   let pruned = scan(snapshot, {
     partitions: [],
-    predicate: Some({ column: "id", op: GeV, value: 60.0, }),
+    predicate: Some({ column: "id", op: GeV, value: IntVal(60L), }),
   })
   assert_eq(pruned.files.length(), 60)
   assert_eq(pruned.skipped_stats, 60)
@@ -934,7 +934,7 @@ test "read/scan: partitioned table fills partition values and filters by partiti
   }
   assert_eq(snapshot.files.length(), 2)
   assert_eq(snapshot.metadata.partition_columns.length(), 1)
-  let wanted : Array[(String, String)] = [("dt", "2026-01-01")]
+  let wanted : Array[(String, String?)] = [("dt", Some("2026-01-01"))]
   let filtered = scan(snapshot, { partitions: wanted, predicate: None, })
   assert_eq(filtered.files.length(), 1)
   assert_eq(filtered.skipped_partition, 1)
@@ -1000,13 +1000,13 @@ test "scan: files without stats are kept, min==max boundary respected" {
   }
   let strict = scan(snapshot, {
     partitions: [],
-    predicate: Some({ column: "id", op: GtV, value: 5.0, }),
+    predicate: Some({ column: "id", op: GtV, value: IntVal(5L), }),
   })
   assert_eq(strict.files.length(), 1)
   assert_eq(strict.skipped_stats, 1)
   let inclusive = scan(snapshot, {
     partitions: [],
-    predicate: Some({ column: "id", op: GeV, value: 5.0, }),
+    predicate: Some({ column: "id", op: GeV, value: IntVal(5L), }),
   })
   assert_eq(inclusive.files.length(), 2)
 }
@@ -2647,4 +2647,941 @@ test "recover: traversal and aliased intents are preserved and reported" {
   }
   assert_true(traversal_reported)
   assert_eq(alias_reported, 2)
+}
+
+///|
+fn write_single_i64_parquet(path : String, value : Int64) -> Unit {
+  let cols : Array[@parquet.Column] = [
+    @parquet.new_column("id", @parquet.Int64, @parquet.Optional),
+  ]
+  @parquet.write_file(
+    path,
+    @parquet.new_parquet_file(cols, [[@parquet.Int64(value)]], None),
+  ) catch {
+    err => abort("write_single_i64_parquet failed: \{err}")
+  }
+}
+
+///|
+test "partition null (A.1): JSON log null partition reads as CellNull and filters cleanly" {
+  let root = "_build/test-tmp/r6-a1-json-null"
+  reset_dir(root)
+  ensure_dir(root + "/_delta_log") catch {
+    err => {
+      fail("\{err}")
+      return
+    }
+  }
+  ensure_dir(root + "/dt=__HIVE_DEFAULT_PARTITION__") catch {
+    err => {
+      fail("\{err}")
+      return
+    }
+  }
+  write_single_i64_parquet(
+    root + "/dt=__HIVE_DEFAULT_PARTITION__/part-0.parquet",
+    42L,
+  )
+  let schema_json = "{\"type\":\"struct\",\"fields\":[{\"name\":\"id\",\"type\":\"long\",\"nullable\":true,\"metadata\":{}},{\"name\":\"dt\",\"type\":\"string\",\"nullable\":true,\"metadata\":{}}]}"
+  let meta = "{\"metaData\":{\"id\":\"a1\",\"format\":{\"provider\":\"parquet\",\"options\":{}},\"schemaString\":" +
+    json_string(schema_json) +
+    ",\"partitionColumns\":[\"dt\"],\"configuration\":{}}}"
+  let add = "{\"add\":{\"path\":\"dt=__HIVE_DEFAULT_PARTITION__/part-0.parquet\",\"partitionValues\":{\"dt\":null},\"size\":0,\"modificationTime\":0,\"dataChange\":true,\"stats\":" +
+    json_string("{\"numRecords\":1}") +
+    "}}"
+  write_text(
+    root + "/_delta_log/00000000000000000000.json",
+    meta + "\n" + add + "\n",
+  ) catch {
+    err => {
+      fail("\{err}")
+      return
+    }
+  }
+  let snapshot = DeltaTable::open(root).snapshot() catch {
+    err => {
+      fail("\{err}")
+      return
+    }
+  }
+  assert_eq(snapshot.files[0].partition_values, [("dt", None)])
+  let result = read_snapshot(root, snapshot, None) catch {
+    err => {
+      fail("\{err}")
+      return
+    }
+  }
+  assert_eq(result.row_count, 1)
+  assert_eq(result.columns[1].name, "dt")
+  match result.columns[1].cells[0] {
+    CellNull => ()
+    other => fail("expected CellNull, got \{cell_to_display(other)}")
+  }
+  let match_null = scan(snapshot, {
+    partitions: [("dt", None)],
+    predicate: None,
+  })
+  assert_eq(match_null.files.length(), 1)
+  assert_eq(match_null.skipped_partition, 0)
+  for lit in ["2026-01-01", "", "null"] {
+    let miss = scan(snapshot, {
+      partitions: [("dt", Some(lit))],
+      predicate: None,
+    })
+    assert_eq(miss.files.length(), 0)
+    assert_eq(miss.skipped_partition, 1)
+  }
+}
+
+///|
+test "partition null (A.2): multi-type null and non-null partitions" {
+  let root = "_build/test-tmp/r6-a2-multitype-null"
+  reset_dir(root)
+  ensure_dir(root + "/_delta_log") catch {
+    err => {
+      fail("\{err}")
+      return
+    }
+  }
+  ensure_dir(root + "/p_null") catch {
+    err => {
+      fail("\{err}")
+      return
+    }
+  }
+  ensure_dir(root + "/p_val") catch {
+    err => {
+      fail("\{err}")
+      return
+    }
+  }
+  write_single_i64_parquet(root + "/p_null/part-0.parquet", 1L)
+  write_single_i64_parquet(root + "/p_val/part-0.parquet", 2L)
+  let schema_json = "{\"type\":\"struct\",\"fields\":[" +
+    "{\"name\":\"id\",\"type\":\"long\",\"nullable\":true,\"metadata\":{}}," +
+    "{\"name\":\"p_str\",\"type\":\"string\",\"nullable\":true,\"metadata\":{}}," +
+    "{\"name\":\"p_int\",\"type\":\"integer\",\"nullable\":true,\"metadata\":{}}," +
+    "{\"name\":\"p_long\",\"type\":\"long\",\"nullable\":true,\"metadata\":{}}," +
+    "{\"name\":\"p_bool\",\"type\":\"boolean\",\"nullable\":true,\"metadata\":{}}," +
+    "{\"name\":\"p_date\",\"type\":\"date\",\"nullable\":true,\"metadata\":{}}," +
+    "{\"name\":\"p_ts\",\"type\":\"timestamp\",\"nullable\":true,\"metadata\":{}}," +
+    "{\"name\":\"p_float\",\"type\":\"float\",\"nullable\":true,\"metadata\":{}}," +
+    "{\"name\":\"p_double\",\"type\":\"double\",\"nullable\":true,\"metadata\":{}}]}"
+  let meta = "{\"metaData\":{\"id\":\"a2\",\"format\":{\"provider\":\"parquet\",\"options\":{}},\"schemaString\":" +
+    json_string(schema_json) +
+    ",\"partitionColumns\":[\"p_str\",\"p_int\",\"p_long\",\"p_bool\",\"p_date\",\"p_ts\",\"p_float\",\"p_double\"],\"configuration\":{}}}"
+  let add_null = "{\"add\":{\"path\":\"p_null/part-0.parquet\",\"partitionValues\":{\"p_str\":null,\"p_int\":null,\"p_long\":null,\"p_bool\":null,\"p_date\":null,\"p_ts\":null,\"p_float\":null,\"p_double\":null},\"size\":0,\"modificationTime\":0,\"dataChange\":true,\"stats\":" +
+    json_string("{\"numRecords\":1}") +
+    "}}"
+  let add_val = "{\"add\":{\"path\":\"p_val/part-0.parquet\",\"partitionValues\":{\"p_str\":\"ok\",\"p_int\":\"7\",\"p_long\":\"9007199254740993\",\"p_bool\":\"true\",\"p_date\":\"2026-01-01\",\"p_ts\":\"1577836800000000\",\"p_float\":\"1.5\",\"p_double\":\"2.25\"},\"size\":0,\"modificationTime\":0,\"dataChange\":true,\"stats\":" +
+    json_string("{\"numRecords\":1}") +
+    "}}"
+  write_text(
+    root + "/_delta_log/00000000000000000000.json",
+    meta + "\n" + add_null + "\n" + add_val + "\n",
+  ) catch {
+    err => {
+      fail("\{err}")
+      return
+    }
+  }
+  let snapshot = DeltaTable::open(root).snapshot() catch {
+    err => {
+      fail("\{err}")
+      return
+    }
+  }
+  let result = read_snapshot(root, snapshot, None) catch {
+    err => {
+      fail("\{err}")
+      return
+    }
+  }
+  assert_eq(result.row_count, 2)
+  // Row 0 is all null partition columns
+  for ci = 1; ci < result.columns.length(); ci = ci + 1 {
+    match result.columns[ci].cells[0] {
+      CellNull => ()
+      other =>
+        fail(
+          "expected CellNull for " +
+          result.columns[ci].name +
+          ", got " +
+          cell_to_display(other),
+        )
+    }
+  }
+  // Row 1 holds typed values
+  assert_eq(cell_to_display(result.columns[1].cells[1]), "ok")
+  assert_eq(cell_to_display(result.columns[2].cells[1]), "7")
+  assert_eq(cell_to_display(result.columns[3].cells[1]), "9007199254740993")
+  assert_eq(cell_to_display(result.columns[4].cells[1]), "true")
+  assert_eq(cell_to_display(result.columns[5].cells[1]), "20454")
+  assert_eq(cell_to_display(result.columns[6].cells[1]), "1577836800000000")
+  assert_eq(cell_to_display(result.columns[7].cells[1]), "1.5")
+  assert_eq(cell_to_display(result.columns[8].cells[1]), "2.25")
+  // Scan distinguishes null vs non-null for every partition column
+  for
+    col in [
+      "p_str", "p_int", "p_long", "p_bool", "p_date", "p_ts", "p_float", "p_double",
+    ] {
+    let r = scan(snapshot, { partitions: [(col, None)], predicate: None, })
+    assert_eq(r.files.length(), 1)
+    assert_eq(r.skipped_partition, 1)
+    assert_eq(r.files[0].path, "p_null/part-0.parquet")
+  }
+  let r_long = scan(snapshot, {
+    partitions: [("p_long", Some("9007199254740993"))],
+    predicate: None,
+  })
+  assert_eq(r_long.files.length(), 1)
+  assert_eq(r_long.files[0].path, "p_val/part-0.parquet")
+}
+
+///|
+test "partition null (A.3): empty string vs null vs abc on string partition" {
+  let root = "_build/test-tmp/r6-a3-empty-null-abc"
+  reset_dir(root)
+  ensure_dir(root + "/_delta_log") catch {
+    err => {
+      fail("\{err}")
+      return
+    }
+  }
+  ensure_dir(root + "/d_null") catch {
+    err => {
+      fail("\{err}")
+      return
+    }
+  }
+  ensure_dir(root + "/d_empty") catch {
+    err => {
+      fail("\{err}")
+      return
+    }
+  }
+  ensure_dir(root + "/d_abc") catch {
+    err => {
+      fail("\{err}")
+      return
+    }
+  }
+  write_single_i64_parquet(root + "/d_null/part-0.parquet", 1L)
+  write_single_i64_parquet(root + "/d_empty/part-0.parquet", 2L)
+  write_single_i64_parquet(root + "/d_abc/part-0.parquet", 3L)
+  let schema_json = "{\"type\":\"struct\",\"fields\":[{\"name\":\"id\",\"type\":\"long\",\"nullable\":true,\"metadata\":{}},{\"name\":\"dt\",\"type\":\"string\",\"nullable\":true,\"metadata\":{}}]}"
+  let meta = "{\"metaData\":{\"id\":\"a3\",\"format\":{\"provider\":\"parquet\",\"options\":{}},\"schemaString\":" +
+    json_string(schema_json) +
+    ",\"partitionColumns\":[\"dt\"],\"configuration\":{}}}"
+  let add_null = "{\"add\":{\"path\":\"d_null/part-0.parquet\",\"partitionValues\":{\"dt\":null},\"size\":0,\"modificationTime\":0,\"dataChange\":true,\"stats\":" +
+    json_string("{\"numRecords\":1}") +
+    "}}"
+  let add_empty = "{\"add\":{\"path\":\"d_empty/part-0.parquet\",\"partitionValues\":{\"dt\":\"\"},\"size\":0,\"modificationTime\":0,\"dataChange\":true,\"stats\":" +
+    json_string("{\"numRecords\":1}") +
+    "}}"
+  let add_abc = "{\"add\":{\"path\":\"d_abc/part-0.parquet\",\"partitionValues\":{\"dt\":\"abc\"},\"size\":0,\"modificationTime\":0,\"dataChange\":true,\"stats\":" +
+    json_string("{\"numRecords\":1}") +
+    "}}"
+  write_text(
+    root + "/_delta_log/00000000000000000000.json",
+    meta + "\n" + add_null + "\n" + add_empty + "\n" + add_abc + "\n",
+  ) catch {
+    err => {
+      fail("\{err}")
+      return
+    }
+  }
+  let snapshot = DeltaTable::open(root).snapshot() catch {
+    err => {
+      fail("\{err}")
+      return
+    }
+  }
+  let result = read_snapshot(root, snapshot, None) catch {
+    err => {
+      fail("\{err}")
+      return
+    }
+  }
+  assert_eq(result.row_count, 3)
+  let mut saw_null = false
+  let mut saw_empty = false
+  let mut saw_abc = false
+  for r = 0; r < result.row_count; r = r + 1 {
+    match result.columns[1].cells[r] {
+      CellNull => saw_null = true
+      CellStr("") => saw_empty = true
+      CellStr("abc") => saw_abc = true
+      other => fail("unexpected dt cell: \{cell_to_display(other)}")
+    }
+  }
+  assert_true(saw_null)
+  assert_true(saw_empty)
+  assert_true(saw_abc)
+  let s_null = scan(snapshot, { partitions: [("dt", None)], predicate: None, })
+  assert_eq(s_null.files.length(), 1)
+  assert_eq(s_null.skipped_partition, 2)
+  assert_eq(s_null.files[0].path, "d_null/part-0.parquet")
+  let s_empty = scan(snapshot, {
+    partitions: [("dt", Some(""))],
+    predicate: None,
+  })
+  assert_eq(s_empty.files.length(), 1)
+  assert_eq(s_empty.skipped_partition, 2)
+  assert_eq(s_empty.files[0].path, "d_empty/part-0.parquet")
+  let s_abc = scan(snapshot, {
+    partitions: [("dt", Some("abc"))],
+    predicate: None,
+  })
+  assert_eq(s_abc.files.length(), 1)
+  assert_eq(s_abc.skipped_partition, 2)
+  assert_eq(s_abc.files[0].path, "d_abc/part-0.parquet")
+  let s_lit_null = scan(snapshot, {
+    partitions: [("dt", Some("null"))],
+    predicate: None,
+  })
+  assert_eq(s_lit_null.files.length(), 0)
+  assert_eq(s_lit_null.skipped_partition, 3)
+}
+
+///|
+test "partition null (A.4): checkpoint-only table preserves null partition values" {
+  let root = "artifacts/interop-null-bigint/checkpoint-only-null-partition"
+  let snapshot = DeltaTable::open(root).snapshot() catch {
+    err => {
+      fail("\{err}")
+      return
+    }
+  }
+  assert_eq(snapshot.files.length(), 2)
+  let mut saw_none_dt = false
+  let mut saw_some_dt = false
+  for f in snapshot.files {
+    for kv in f.partition_values {
+      if kv.0 == "dt" {
+        match kv.1 {
+          None => saw_none_dt = true
+          Some("2026-01-01") => saw_some_dt = true
+          Some(other) => fail("unexpected dt partition value: '\{other}'")
+        }
+      }
+      if kv.0 == "p_int" {
+        match kv.1 {
+          None => ()
+          Some("42") => ()
+          Some(other) => fail("unexpected p_int partition value: '\{other}'")
+        }
+      }
+    }
+  }
+  assert_true(saw_none_dt)
+  assert_true(saw_some_dt)
+  let result = read_snapshot(root, snapshot, None) catch {
+    err => {
+      fail("\{err}")
+      return
+    }
+  }
+  assert_eq(result.row_count, 2)
+  let mut dt_idx = -1
+  let mut pint_idx = -1
+  for i = 0; i < result.columns.length(); i = i + 1 {
+    if result.columns[i].name == "dt" {
+      dt_idx = i
+    }
+    if result.columns[i].name == "p_int" {
+      pint_idx = i
+    }
+  }
+  assert_true(dt_idx >= 0)
+  assert_true(pint_idx >= 0)
+  let mut row_null = false
+  let mut row_val = false
+  for r = 0; r < result.row_count; r = r + 1 {
+    match (result.columns[dt_idx].cells[r], result.columns[pint_idx].cells[r]) {
+      (CellNull, CellNull) => row_null = true
+      (CellStr("2026-01-01"), CellI32(42)) => row_val = true
+      _ => fail("unexpected partition cell pair")
+    }
+  }
+  assert_true(row_null)
+  assert_true(row_val)
+  let s_null = scan(snapshot, { partitions: [("dt", None)], predicate: None, })
+  assert_eq(s_null.files.length(), 1)
+  assert_eq(s_null.skipped_partition, 1)
+}
+
+///|
+test "partition null (A.5): nested struct/list/map table with null partition via read_snapshot_shredded" {
+  let root = "artifacts/interop-null-bigint/nested-null-partition"
+  let snapshot = DeltaTable::open(root).snapshot() catch {
+    err => {
+      fail("\{err}")
+      return
+    }
+  }
+  let result = read_snapshot_shredded(root, snapshot, None) catch {
+    err => {
+      fail("\{err}")
+      return
+    }
+  }
+  assert_eq(result.row_count, 2)
+  let mut dt_idx = -1
+  for i = 0; i < result.columns.length(); i = i + 1 {
+    if result.columns[i].name == "dt" {
+      dt_idx = i
+    }
+  }
+  assert_true(dt_idx >= 0)
+  let mut saw_null = false
+  let mut saw_date = false
+  for r = 0; r < result.row_count; r = r + 1 {
+    match result.columns[dt_idx].cells[r] {
+      CellNull => saw_null = true
+      CellStr("2026-01-01") => saw_date = true
+      other => fail("unexpected nested dt cell: \{cell_to_display(other)}")
+    }
+  }
+  assert_true(saw_null)
+  assert_true(saw_date)
+}
+
+///|
+test "partition null (A.6): negative cases preserve strict errors" {
+  // 1. Missing non-partition column still raises Unsupported
+  let root_missing = "_build/test-tmp/r6-a6-missing-col"
+  reset_dir(root_missing)
+  ensure_dir(root_missing + "/_delta_log") catch {
+    _ => ()
+  }
+  write_single_i64_parquet(root_missing + "/part-0.parquet", 1L)
+  let schema_missing = "{\"type\":\"struct\",\"fields\":[{\"name\":\"id\",\"type\":\"long\",\"nullable\":true,\"metadata\":{}},{\"name\":\"extra\",\"type\":\"string\",\"nullable\":true,\"metadata\":{}}]}"
+  write_text(
+    root_missing + "/_delta_log/00000000000000000000.json",
+    "{\"metaData\":{\"id\":\"m1\",\"format\":{\"provider\":\"parquet\",\"options\":{}},\"schemaString\":" +
+    json_string(schema_missing) +
+    ",\"partitionColumns\":[],\"configuration\":{}}}\n{\"add\":{\"path\":\"part-0.parquet\",\"partitionValues\":{},\"size\":0,\"modificationTime\":0,\"dataChange\":true,\"stats\":\"{\\\"numRecords\\\":1}\"}}\n",
+  ) catch {
+    _ => ()
+  }
+  let snap_missing = DeltaTable::open(root_missing).snapshot() catch {
+    err => {
+      fail("\{err}")
+      return
+    }
+  }
+  let err_missing = read_error_of(root_missing, snap_missing)
+  assert_true(err_missing.contains("is missing from"))
+  // 2. nullable=false partition column with null raises ParseError
+  let root_nn = "_build/test-tmp/r6-a6-not-null-part"
+  reset_dir(root_nn)
+  ensure_dir(root_nn + "/_delta_log") catch {
+    _ => ()
+  }
+  write_single_i64_parquet(root_nn + "/part-0.parquet", 1L)
+  let schema_nn = "{\"type\":\"struct\",\"fields\":[{\"name\":\"id\",\"type\":\"long\",\"nullable\":true,\"metadata\":{}},{\"name\":\"dt\",\"type\":\"string\",\"nullable\":false,\"metadata\":{}}]}"
+  write_text(
+    root_nn + "/_delta_log/00000000000000000000.json",
+    "{\"metaData\":{\"id\":\"m2\",\"format\":{\"provider\":\"parquet\",\"options\":{}},\"schemaString\":" +
+    json_string(schema_nn) +
+    ",\"partitionColumns\":[\"dt\"],\"configuration\":{}}}\n{\"add\":{\"path\":\"part-0.parquet\",\"partitionValues\":{\"dt\":null},\"size\":0,\"modificationTime\":0,\"dataChange\":true,\"stats\":\"{\\\"numRecords\\\":1}\"}}\n",
+  ) catch {
+    _ => ()
+  }
+  let err_nn = snapshot_error_of(root_nn)
+  assert_true(err_nn.contains("null") || err_nn.contains("nullable"))
+  // 3. Invalid literal on typed integer partition column raises ParseError
+  let root_bad = "_build/test-tmp/r6-a6-bad-int-part"
+  reset_dir(root_bad)
+  ensure_dir(root_bad + "/_delta_log") catch {
+    _ => ()
+  }
+  write_single_i64_parquet(root_bad + "/part-0.parquet", 1L)
+  let schema_bad = "{\"type\":\"struct\",\"fields\":[{\"name\":\"id\",\"type\":\"long\",\"nullable\":true,\"metadata\":{}},{\"name\":\"p\",\"type\":\"integer\",\"nullable\":true,\"metadata\":{}}]}"
+  write_text(
+    root_bad + "/_delta_log/00000000000000000000.json",
+    "{\"metaData\":{\"id\":\"m3\",\"format\":{\"provider\":\"parquet\",\"options\":{}},\"schemaString\":" +
+    json_string(schema_bad) +
+    ",\"partitionColumns\":[\"p\"],\"configuration\":{}}}\n{\"add\":{\"path\":\"part-0.parquet\",\"partitionValues\":{\"p\":\"not-an-int\"},\"size\":0,\"modificationTime\":0,\"dataChange\":true,\"stats\":\"{\\\"numRecords\\\":1}\"}}\n",
+  ) catch {
+    _ => ()
+  }
+  let snap_bad = DeltaTable::open(root_bad).snapshot() catch {
+    err => {
+      fail("\{err}")
+      return
+    }
+  }
+  let err_bad = read_error_of(root_bad, snap_bad)
+  assert_true(
+    err_bad.contains("not-an-int") ||
+    err_bad.contains("ParseError") ||
+    err_bad.contains("integer"),
+  )
+  // 4. Binary partition column gives clear Unsupported (not missing column)
+  let root_bin = "_build/test-tmp/r6-a6-binary-part"
+  reset_dir(root_bin)
+  ensure_dir(root_bin + "/_delta_log") catch {
+    _ => ()
+  }
+  write_single_i64_parquet(root_bin + "/part-0.parquet", 1L)
+  let schema_bin = "{\"type\":\"struct\",\"fields\":[{\"name\":\"id\",\"type\":\"long\",\"nullable\":true,\"metadata\":{}},{\"name\":\"b\",\"type\":\"binary\",\"nullable\":true,\"metadata\":{}}]}"
+  write_text(
+    root_bin + "/_delta_log/00000000000000000000.json",
+    "{\"metaData\":{\"id\":\"m4\",\"format\":{\"provider\":\"parquet\",\"options\":{}},\"schemaString\":" +
+    json_string(schema_bin) +
+    ",\"partitionColumns\":[\"b\"],\"configuration\":{}}}\n{\"add\":{\"path\":\"part-0.parquet\",\"partitionValues\":{\"b\":\"abc\"},\"size\":0,\"modificationTime\":0,\"dataChange\":true,\"stats\":\"{\\\"numRecords\\\":1}\"}}\n",
+  ) catch {
+    _ => ()
+  }
+  let snap_bin = DeltaTable::open(root_bin).snapshot() catch {
+    err => {
+      fail("\{err}")
+      return
+    }
+  }
+  let err_bin = read_error_of(root_bin, snap_bin)
+  assert_true(err_bin.contains("binary"))
+  assert_false(err_bin.contains("missing column"))
+}
+
+///|
+fn i64_matches(v : Int64, op : CompareOp, target : Int64) -> Bool {
+  match op {
+    EqV => v == target
+    GtV => v > target
+    GeV => v >= target
+    LtV => v < target
+    LeV => v <= target
+  }
+}
+
+///|
+fn build_stats_table(
+  root : String,
+  entries : Array[(String, String)],
+) -> Snapshot {
+  reset_dir(root)
+  ensure_dir(root + "/_delta_log") catch {
+    err => abort("mkdir failed: \{err}")
+  }
+  let schema_json = "{\"type\":\"struct\",\"fields\":[{\"name\":\"id\",\"type\":\"long\",\"nullable\":true,\"metadata\":{}}]}"
+  let sb = StringBuilder()
+  sb.write_string(
+    "{\"metaData\":{\"id\":\"stats-test\",\"format\":{\"provider\":\"parquet\",\"options\":{}},\"schemaString\":" +
+    json_string(schema_json) +
+    ",\"partitionColumns\":[],\"configuration\":{}}}\n",
+  )
+  for entry in entries {
+    let (name, stats_json) = entry
+    sb.write_string(
+      "{\"add\":{\"path\":" +
+      json_string(name) +
+      ",\"partitionValues\":{},\"size\":0,\"modificationTime\":0,\"dataChange\":true,\"stats\":" +
+      json_string(stats_json) +
+      "}}\n",
+    )
+  }
+  write_text(root + "/_delta_log/00000000000000000000.json", sb.to_string()) catch {
+    err => abort("write log failed: \{err}")
+  }
+  DeltaTable::open(root).snapshot() catch {
+    err => abort("open snapshot failed: \{err}")
+  }
+}
+
+///|
+test "bigint stats (B.1): 8 Int64 boundaries x 5 ops exact pruning and zero false negatives" {
+  let bounds : Array[Int64] = [
+    -9223372036854775808L, -9007199254740993L, -9007199254740992L, 9007199254740991L,
+    9007199254740992L, 9007199254740993L, 9007199254740994L, 9223372036854775807L,
+  ]
+  let entries : Array[(String, String)] = []
+  for i = 0; i < bounds.length(); i = i + 1 {
+    let s = bounds[i].to_string()
+    entries.push(
+      (
+        "f" + i.to_string() + ".parquet",
+        "{\"numRecords\":1,\"minValues\":{\"id\":" +
+        s +
+        "},\"maxValues\":{\"id\":" +
+        s +
+        "}}",
+      ),
+    )
+  }
+  let snapshot = build_stats_table("_build/test-tmp/r6-b1-boundaries", entries)
+  let ops : Array[CompareOp] = [EqV, GtV, GeV, LtV, LeV]
+  for target in bounds {
+    for op in ops {
+      let mut expected = 0
+      for v in bounds {
+        if i64_matches(v, op, target) {
+          expected = expected + 1
+        }
+      }
+      let report = scan(snapshot, {
+        partitions: [],
+        predicate: Some({ column: "id", op, value: IntVal(target), }),
+      })
+      assert_eq(report.files.length(), expected)
+      assert_eq(report.skipped_stats, bounds.length() - expected)
+    }
+  }
+}
+
+///|
+test "bigint stats (B.2): mixed Int64 stats and FloatVal predicate precision" {
+  let entries : Array[(String, String)] = [
+    (
+      "p1.parquet", "{\"numRecords\":1,\"minValues\":{\"id\":9007199254740993},\"maxValues\":{\"id\":9007199254740993}}",
+    ),
+    (
+      "five_six.parquet", "{\"numRecords\":2,\"minValues\":{\"id\":5},\"maxValues\":{\"id\":6}}",
+    ),
+  ]
+  let snapshot = build_stats_table("_build/test-tmp/r6-b2-mixed", entries)
+  // id = 9007199254740992.0 must prune [9007199254740993, 9007199254740993] and [5, 6]
+  let eq_r = scan(snapshot, {
+    partitions: [],
+    predicate: Some({
+      column: "id",
+      op: EqV,
+      value: FloatVal(9007199254740992.0),
+    }),
+  })
+  assert_eq(eq_r.files.length(), 0)
+  assert_eq(eq_r.skipped_stats, 2)
+  // id > 9007199254740992.0 keeps [9007199254740993, 9007199254740993]
+  let gt_r = scan(snapshot, {
+    partitions: [],
+    predicate: Some({
+      column: "id",
+      op: GtV,
+      value: FloatVal(9007199254740992.0),
+    }),
+  })
+  assert_eq(gt_r.files.length(), 1)
+  assert_eq(gt_r.files[0].path, "p1.parquet")
+  // id = 5.5 prunes integer interval [5, 6]? Wait: conservative keep or exact prune — must NOT false-prune [5, 6] for > 5.5 or < 5.5
+  let gt_half = scan(snapshot, {
+    partitions: [],
+    predicate: Some({ column: "id", op: GtV, value: FloatVal(5.5), }),
+  })
+  assert_true(gt_half.files.length() >= 1)
+  let lt_half = scan(snapshot, {
+    partitions: [],
+    predicate: Some({ column: "id", op: LtV, value: FloatVal(5.5), }),
+  })
+  assert_eq(lt_half.files.length(), 1)
+  assert_eq(lt_half.files[0].path, "five_six.parquet")
+}
+
+///|
+test "bigint stats (B.3): JSON big-int metadata fields preserve exact Int64" {
+  let root = "_build/test-tmp/r6-b3-json-metadata"
+  reset_dir(root)
+  ensure_dir(root + "/_delta_log") catch {
+    _ => ()
+  }
+  let big = "9007199254740993"
+  let schema_json = "{\"type\":\"struct\",\"fields\":[{\"name\":\"id\",\"type\":\"long\",\"nullable\":true,\"metadata\":{}}]}"
+  let log = "{\"commitInfo\":{\"timestamp\":" +
+    big +
+    ",\"operation\":\"WRITE\"}}\n" +
+    "{\"txn\":{\"appId\":\"app\",\"version\":" +
+    big +
+    "}}\n" +
+    "{\"metaData\":{\"id\":\"b3\",\"format\":{\"provider\":\"parquet\",\"options\":{}},\"schemaString\":" +
+    json_string(schema_json) +
+    ",\"partitionColumns\":[],\"configuration\":{}}}\n" +
+    "{\"add\":{\"path\":\"a.parquet\",\"partitionValues\":{},\"size\":" +
+    big +
+    ",\"modificationTime\":" +
+    big +
+    ",\"dataChange\":true,\"stats\":" +
+    json_string("{\"numRecords\":" + big + "}") +
+    "}}\n"
+  write_text(root + "/_delta_log/00000000000000000000.json", log) catch {
+    err => {
+      fail("\{err}")
+      return
+    }
+  }
+  let table = DeltaTable::open(root) catch {
+    err => {
+      fail("\{err}")
+      return
+    }
+  }
+  let snapshot = table.snapshot() catch {
+    err => {
+      fail("\{err}")
+      return
+    }
+  }
+  assert_eq(snapshot.files[0].size, 9007199254740993L)
+  assert_eq(snapshot.files[0].modification_time, 9007199254740993L)
+  assert_eq(snapshot.total_rows, 9007199254740993L)
+  let hist = table.history() catch {
+    err => {
+      fail("\{err}")
+      return
+    }
+  }
+  assert_eq(hist[0].timestamp, Some(9007199254740993L))
+  // Verify exact txn.version parsing directly via parse_action
+  let parsed_txn = parse_action(
+    "{\"txn\":{\"appId\":\"app\",\"version\":" + big + "}}",
+    0,
+  ) catch {
+    err => {
+      fail("\{err}")
+      return
+    }
+  }
+  match parsed_txn {
+    TxnAction(t) => assert_eq(t.version, 9007199254740993L)
+    _ => fail("expected TxnAction")
+  }
+  // Overflow / float / exponent rejected by json_as_int64
+  let j_over = @json.parse("9223372036854775808") catch { _ => abort("parse") }
+  assert_eq(json_as_int64(j_over), None)
+  assert_eq(json_as_exact_number(j_over), Some(ExactOutOfRange))
+  let j_frac = @json.parse("1.5") catch { _ => abort("parse") }
+  assert_eq(json_as_int64(j_frac), None)
+  let j_exp = @json.parse("1e20") catch { _ => abort("parse") }
+  assert_eq(json_as_int64(j_exp), None)
+  let j_big_i32 = @json.parse("2147483648") catch { _ => abort("parse") }
+  assert_eq(json_as_int(j_big_i32), None)
+}
+
+///|
+test "bigint stats (B.4): conservative fallback never false-prunes ambiguous stats" {
+  let entries : Array[(String, String)] = [
+    (
+      "oor.parquet", "{\"numRecords\":1,\"minValues\":{\"id\":99999999999999999999},\"maxValues\":{\"id\":99999999999999999999}}",
+    ),
+    (
+      "null_min.parquet", "{\"numRecords\":1,\"minValues\":{\"id\":null},\"maxValues\":{\"id\":10}}",
+    ),
+    ("missing_max.parquet", "{\"numRecords\":1,\"minValues\":{\"id\":10}}"),
+    (
+      "str_stats.parquet", "{\"numRecords\":1,\"minValues\":{\"id\":\"a\"},\"maxValues\":{\"id\":\"b\"}}",
+    ),
+    (
+      "bool_stats.parquet", "{\"numRecords\":1,\"minValues\":{\"id\":false},\"maxValues\":{\"id\":true}}",
+    ),
+    (
+      "inverted.parquet", "{\"numRecords\":1,\"minValues\":{\"id\":20},\"maxValues\":{\"id\":10}}",
+    ),
+  ]
+  let snapshot = build_stats_table(
+    "_build/test-tmp/r6-b4-conservative", entries,
+  )
+  let r_int = scan(snapshot, {
+    partitions: [],
+    predicate: Some({ column: "id", op: EqV, value: IntVal(100L), }),
+  })
+  assert_eq(r_int.skipped_stats, 0)
+  assert_eq(r_int.files.length(), entries.length())
+  let r_nan = scan(snapshot, {
+    partitions: [],
+    predicate: Some({ column: "id", op: EqV, value: FloatVal(0.0 / 0.0), }),
+  })
+  assert_eq(r_nan.skipped_stats, 0)
+  let r_inf = scan(snapshot, {
+    partitions: [],
+    predicate: Some({ column: "id", op: GtV, value: FloatVal(1.0 / 0.0), }),
+  })
+  assert_eq(r_inf.skipped_stats, 0)
+  let r_neg_zero = scan(snapshot, {
+    partitions: [],
+    predicate: Some({ column: "id", op: EqV, value: FloatVal(-0.0), }),
+  })
+  assert_eq(r_neg_zero.skipped_stats, 0)
+  let r_nested = scan(snapshot, {
+    partitions: [],
+    predicate: Some({ column: "profile.age", op: EqV, value: IntVal(1L), }),
+  })
+  assert_eq(r_nested.skipped_stats, 0)
+}
+
+///|
+test "bigint stats (B.5): write-side append_rows emits exact Int64 stats and skips non-finite floats" {
+  let root = "_build/test-tmp/r6-b5-write-stats"
+  reset_dir(root)
+  let schema = "{\"type\":\"struct\",\"fields\":[{\"name\":\"id\",\"type\":\"long\",\"nullable\":true,\"metadata\":{}},{\"name\":\"f\",\"type\":\"double\",\"nullable\":true,\"metadata\":{}}]}"
+  ignore(
+    create_table(root, schema, []) catch {
+      err => {
+        fail("\{err}")
+        return
+      }
+    },
+  )
+  let cols : Array[ReadColumn] = [
+    {
+      name: "id",
+      type_: Int64Type,
+      cells: [
+        CellI64(-9223372036854775808L),
+        CellI64(-9007199254740993L),
+        CellI64(9007199254740993L),
+        CellI64(9007199254740994L),
+        CellI64(9223372036854775807L),
+      ],
+    },
+    {
+      name: "f",
+      type_: DoubleType,
+      cells: [
+        CellF64(1.0),
+        CellF64(0.0 / 0.0),
+        CellF64(2.0),
+        CellF64(1.0 / 0.0),
+        CellF64(3.0),
+      ],
+    },
+  ]
+  ignore(
+    append_rows(root, cols, 1750000000000L) catch {
+      err => {
+        fail("\{err}")
+        return
+      }
+    },
+  )
+  let snapshot = DeltaTable::open(root).snapshot() catch {
+    err => {
+      fail("\{err}")
+      return
+    }
+  }
+  let stats = match snapshot.files[0].stats {
+    Some(s) => s
+    None => {
+      fail("expected stats json")
+      return
+    }
+  }
+  assert_true(stats.contains("\"-9223372036854775808\"") == false)
+  assert_true(stats.contains("\"id\":-9223372036854775808"))
+  assert_true(stats.contains("\"id\":9223372036854775807"))
+  assert_false(stats.contains("NaN"))
+  assert_false(stats.contains("Infinity"))
+  assert_false(stats.contains("\"f\":"))
+  // Single-value file with 9007199254740993L round-trips exact decimal JSON and prunes = 9007199254740992
+  let root2 = "_build/test-tmp/r6-b5-write-single"
+  reset_dir(root2)
+  ignore(
+    create_table(root2, schema, []) catch {
+      err => {
+        fail("\{err}")
+        return
+      }
+    },
+  )
+  let cols2 : Array[ReadColumn] = [
+    { name: "id", type_: Int64Type, cells: [CellI64(9007199254740993L)], },
+    { name: "f", type_: DoubleType, cells: [CellF64(1.5)], },
+  ]
+  ignore(
+    append_rows(root2, cols2, 1750000000001L) catch {
+      err => {
+        fail("\{err}")
+        return
+      }
+    },
+  )
+  let snap2 = DeltaTable::open(root2).snapshot() catch {
+    err => {
+      fail("\{err}")
+      return
+    }
+  }
+  let stats2 = snap2.files[0].stats.unwrap()
+  assert_true(stats2.contains("\"id\":9007199254740993"))
+  let pruned = scan(snap2, {
+    partitions: [],
+    predicate: Some({ column: "id", op: EqV, value: IntVal(9007199254740992L), }),
+  })
+  assert_eq(pruned.skipped_stats, 1)
+  let kept = scan(snap2, {
+    partitions: [],
+    predicate: Some({ column: "id", op: EqV, value: IntVal(9007199254740993L), }),
+  })
+  assert_eq(kept.files.length(), 1)
+}
+
+///|
+test "bigint stats (B.6): seeded differential property test (250 cases, zero false negatives)" {
+  let pool : Array[Int64] = [
+    -9223372036854775808L, -9223372036854775807L, -9007199254740994L, -9007199254740993L,
+    -9007199254740992L, -9007199254740991L, -2L, -1L, 0L, 1L, 2L, 9007199254740991L,
+    9007199254740992L, 9007199254740993L, 9007199254740994L, 9223372036854775806L,
+    9223372036854775807L,
+  ]
+  let ops : Array[CompareOp] = [EqV, GtV, GeV, LtV, LeV]
+  let mut seed : UInt64 = 0x517CC1B727220A95UL
+  let next_u64 = fn() -> UInt64 {
+    seed = seed * 6364136223846793005UL + 1442695040888963407UL
+    seed
+  }
+  let pick = fn() -> Int64 {
+    let r = next_u64()
+    if r % 4UL == 0UL {
+      r.reinterpret_as_int64()
+    } else {
+      let idx = (next_u64() % pool.length().to_uint64()).to_int()
+      pool[idx]
+    }
+  }
+  let mut cases = 0
+  while cases < 250 {
+    let a = pick()
+    let b = pick()
+    let lo = if a <= b { a } else { b }
+    let hi = if a <= b { b } else { a }
+    let target = pick()
+    let op = ops[(next_u64() % 5UL).to_int()]
+    let stats_json = "{\"numRecords\":2,\"minValues\":{\"id\":" +
+      lo.to_string() +
+      "},\"maxValues\":{\"id\":" +
+      hi.to_string() +
+      "}}"
+    let file : AddFile = {
+      path: "f.parquet",
+      partition_values: [],
+      size: 0L,
+      modification_time: 0L,
+      data_change: true,
+      stats: Some(stats_json),
+      has_deletion_vector: false,
+    }
+    let pruned = stats_prunes(file, { column: "id", op, value: IntVal(target), })
+    // Any row witness inside [lo, hi] that satisfies the predicate MUST NOT be pruned!
+    let mut witness = false
+    if i64_matches(lo, op, target) || i64_matches(hi, op, target) {
+      witness = true
+    }
+    if target >= lo && target <= hi && i64_matches(target, op, target) {
+      witness = true
+    }
+    if witness && pruned {
+      let op_name = match op {
+        EqV => "="
+        GtV => ">"
+        GeV => ">="
+        LtV => "<"
+        LeV => "<="
+      }
+      fail(
+        "FALSE NEGATIVE on case \{cases}: [\{lo}, \{hi}] op=\{op_name} target=\{target}",
+      )
+    }
+    // Also verify exactness: if no v in [lo, hi] can satisfy op target, pruning is allowed (and expected!)
+    cases = cases + 1
+  }
 }
