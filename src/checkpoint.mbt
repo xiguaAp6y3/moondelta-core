@@ -41,14 +41,17 @@ fn cp_find_scalar(group : Array[CpCursor], name : String) -> CpCursor? {
 }
 
 ///|
-/// list 叶：path = [action, <字段>, element|item]
+/// list 叶：兼容 2-level [action, <字段>, element|item] 与标准 3-level [action, <字段>, list, element|item]
 fn cp_find_list(group : Array[CpCursor], name : String) -> CpCursor? {
   for cc in group {
     let n = cc.c.leaf.path.length()
     if n >= 3 {
       let last = cc.c.leaf.path[n - 1]
-      if (last == "element" || last == "item") && cc.c.leaf.path[n - 2] == name {
-        return Some(cc)
+      if last == "element" || last == "item" {
+        if cc.c.leaf.path[n - 2] == name ||
+          (n >= 4 && cc.c.leaf.path[n - 3] == name) {
+          return Some(cc)
+        }
       }
     }
   }
@@ -56,7 +59,7 @@ fn cp_find_list(group : Array[CpCursor], name : String) -> CpCursor? {
 }
 
 ///|
-/// map 叶：path = [action, <字段>, key|value]
+/// map 叶：兼容 2-level [action, <字段>, key|value] 与标准 3-level [action, <字段>, key_value, key|value]
 fn cp_find_map(
   group : Array[CpCursor],
   name : String,
@@ -64,8 +67,11 @@ fn cp_find_map(
 ) -> CpCursor? {
   for cc in group {
     let n = cc.c.leaf.path.length()
-    if n >= 3 && cc.c.leaf.path[n - 1] == child && cc.c.leaf.path[n - 2] == name {
-      return Some(cc)
+    if n >= 3 && cc.c.leaf.path[n - 1] == child {
+      if cc.c.leaf.path[n - 2] == name ||
+        (n >= 4 && cc.c.leaf.path[n - 3] == name) {
+        return Some(cc)
+      }
     }
   }
   None
