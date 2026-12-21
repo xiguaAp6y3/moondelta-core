@@ -6,21 +6,21 @@ A Delta Lake transaction-log and Parquet table-format implementation in MoonBit.
 
 The project targets a deliberately bounded subset of the Delta Transaction Log Protocol: reader version 1 and writer version 2 for tables whose required features and physical types are supported here. Fixture-based interoperability with delta-rs and DuckDB is evidence for those fixtures, not a claim of complete compatibility with every standard Delta table.
 
-The latest registry release is **0.4.0**, published on November 12, 2026. A clean consumer project installed the registry package and verified native table creation, transactional append, snapshot reopening, and content readback. See the [publication evidence](artifacts/acceptance/mooncakes-0.4.0/README.md). Since that release, the repository source tree has been updated for `moonc >= 1.0.0-rc1` (zero errors and zero warnings locally; not yet re-published to mooncakes.io). See the [Chinese project proposal](申报书.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
+The latest registry release is **0.4.0**, published on November 12, 2026. A clean consumer project installed the registry package and verified native table creation, transactional append, snapshot reopening, and content readback. See the [publication evidence](artifacts/acceptance/mooncakes-0.4.0/README.md). Since that release, the repository source tree has been updated for `moonc >= 1.0.0-rc1` (verified locally on `moonc v1.0.0-rc2+ca74ebe6d` with zero errors and zero warnings; **not yet re-published** to mooncakes.io) and adds null/empty-string partition handling (including 3-level Parquet checkpoints) plus exact `Int64` JSON/stats/pruning support (with breaking API refinements candidate for `0.5.0`, see [CHANGELOG](CHANGELOG.md)). See the [Chinese project proposal](申报书.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
 
 ## Current Status
 
-The current source tree (built on the 0.4.0 baseline with `moonc >= 1.0.0-rc1` compatibility updates) includes:
+The current source tree (built on the 0.4.0 baseline with `moonc >= 1.0.0-rc1` compatibility updates and upcoming `0.5.0` fixes) includes:
 
-- Delta JSON log replay for supported actions, snapshots, history, time travel, partition filtering, and scalar `min`/`max` file pruning.
-- Flat and nested (`struct`, standard three-level `list`, and `map`) Parquet reads and writes for the supported primitive types, including null and empty nested values.
-- Single-file classic Parquet checkpoint recovery. Multi-part checkpoints and unsupported protocol states fail explicitly.
+- Delta JSON log replay for supported actions, snapshots, history, time travel, null and empty-string partition filtering (`--partition-null <col>` vs `--partition k=v`), and exact `Int64` / conservative scalar `min`/`max` file pruning (zero false negatives around `±2^53` and `Int64::MIN`/`MAX`).
+- Flat and nested (`struct`, standard three-level `list`, and `map`) Parquet reads and writes for the supported primitive types, including null and empty nested values and null partition values.
+- Single-file classic Parquet checkpoint recovery (including standard 2-level and 3-level Parquet list/map paths and `null` partition values). Multi-part checkpoints and unsupported protocol states fail explicitly.
 - A reader 1 / writer 2 protocol gate. Reader versions above 1, unsupported writer features, deletion vectors, and unsupported types or codecs are rejected.
 - Native append transactions with OS-generated transaction IDs, durable intent records, exclusive version publication, outcome queries, and conservative recovery.
 - A dry-run-first recovery API. Automatic cleanup is restricted to explicitly managed tables and files whose transaction ownership and lack of historical references can be established.
 - POSIX `flock` and Windows `LockFileEx` maintenance locks. The lock primitives have same-process multithread contention tests; concurrent full write workflows from multiple threads in one process are outside the support contract. Callers must serialize writes to the same table.
 
-The latest recorded general CI run on the 0.4.0 baseline (`5acf66c`) passed both Linux and Windows jobs: [run 43178199048](https://github.com/xiguaAp6y3/moondelta-core/actions/runs/43178199048). Remote CI (including Linux/POSIX-only suites) has not yet been re-run on the local `moonc >= 1.0.0-rc1` compatibility commits. On `2026-11-27`, local verification on Windows (`moon 0.1.20261126`, `moonc v1.0.0-rc1+3c0520448`, `moonrun 0.1.20261126`, and `.tools/pyenv` with `deltalake 1.6.6` / `pyarrow 26.0.0` / `duckdb 1.5.6`) passed `moon check --target native/js/wasm --deny-warn` (0 errors, 0 warnings), `moon fmt --check`, `moon test --target native --deny-warn` (56/56), native builds for all 6 executables, CLI/example smoke runs, `artifacts/acceptance/powerloss/selfcheck.py`, `artifacts/acceptance/test_transactions_windows.py`, `test_verifier.py`, `check_verifier_gaps_closed.py`, `d2_verify.py` (17/17), `d3_verify.py` (40/40), `all_types_verify.py`, and fresh `write_nested` / `write_all_types` readbacks via `delta-rs` and `DuckDB`. Windows CI validates the Windows transaction and recovery contract, not power-loss durability.
+The latest recorded general CI run on the 0.4.0 baseline (`5acf66c`) passed both Linux and Windows jobs: [run 43178199048](https://github.com/xiguaAp6y3/moondelta-core/actions/runs/43178199048). Remote CI (including Linux/POSIX-only suites) has not yet been re-run on the local `moonc >= 1.0.0-rc1` / `rc2` commits. On `2026-12-21`, local verification on Windows (`moon 0.1.20261207`, `moonc v1.0.0-rc2+ca74ebe6d`, `moonrun 0.1.20261207`, and `.tools/pyenv` with `deltalake 1.6.6` / `pyarrow 26.0.0` / `duckdb 1.5.6`) passed `moon check --target native/js/wasm --deny-warn` (0 errors, 0 warnings), `moon fmt --check`, `moon test --target native --deny-warn` (68/68), native builds for all 6 executables, `artifacts/acceptance/interop_null_bigint.py --verify` (external null/empty/checkpoint/nested partitions + 40/40 exact `big-int64` scans + written `Int64` boundary readback via `delta-rs` and `DuckDB`), `artifacts/acceptance/powerloss/selfcheck.py`, `artifacts/acceptance/test_transactions_windows.py` (7/7), `test_verifier.py`, `check_verifier_gaps_closed.py`, `d2_verify.py` (17/17), `d3_verify.py` (40/40), and `all_types_verify.py`. Windows CI validates the Windows transaction and recovery contract, not power-loss durability.
 
 ## Power-Loss Model Evidence
 
@@ -54,8 +54,17 @@ moon run --target native src/cmd/delta -- version
 moon run --target native src/cmd/delta -- inspect fixtures/delta/table_a
 moon run --target native src/cmd/delta -- history fixtures/delta/table_a
 moon run --target native src/cmd/delta -- scan fixtures/delta/table_a --where 'id>=60'
+moon run --target native src/cmd/delta -- scan artifacts/interop-null-bigint/string-null-empty --partition-null dt
+moon run --target native src/cmd/delta -- scan artifacts/interop-null-bigint/string-null-empty --partition dt=
+moon run --target native src/cmd/delta -- scan artifacts/interop-null-bigint/big-int64 --where 'id=9007199254740993'
 moon run --target native src/cmd/delta -- read fixtures/delta/covid --limit 5
 ```
+
+Partition filter flags in `scan` (current repository source; not yet in published `0.4.0`):
+
+- `--partition-null <col>` matches SQL `NULL` partition values (`(col, None)`).
+- `--partition k=v` matches exact literal string values (`(k, Some(v))`), so `--partition dt=` matches the empty string `""` and `--partition dt=null` matches the literal string `"null"` without ambiguity.
+- `--where <col><op><num>` parses pure decimal integer literals directly as exact `Int64` (failing on overflow to stderr with exit code 1) instead of converting through `Double`.
 
 Additional runnable examples in `src/examples/` cover writing all 11 supported primitive types (`src/examples/write_all_types`), writing nested `struct`/`list`/`map` tables (`src/examples/write_nested`), and fault-injected transaction commit testing (`src/examples/atomic_commit_worker`).
 
@@ -63,13 +72,19 @@ The CLI also provides `create`, `recover`, `query`, and `manage` commands. Recov
 
 ## Library Example
 
+> **Breaking API note (unreleased local source, candidate `0.5.0`, vs published `0.4.0`):** `AddFile.partition_values` changed from `Array[(String, String)]` to `Array[(String, String?)]`, `ScanFilter.partitions` changed from `Array[(String, String)]` to `Array[(String, String?)]`, and `ColumnPredicate.value` changed from `Double` to `PredicateValue` (`IntVal(Int64) | FloatVal(Double)`). Callers targeting published `@0.4.0` on `mooncakes.io` use plain `String` and `Double`.
+
 ```moonbit
 let table = @delta.DeltaTable::open("path/to/table")
 let snapshot = table.snapshot()
 let old = table.snapshot_at(1)
 let report = @delta.scan(snapshot, {
-  partitions: [("dt", "2026-10-18")],
-  predicate: Some({ column: "id", op: GeV, value: 60.0 }),
+  partitions: [("dt", Some("2026-10-18"))],
+  predicate: Some({ column: "id", op: GeV, value: IntVal(60L) }),
+})
+let null_report = @delta.scan(snapshot, {
+  partitions: [("dt", None)],
+  predicate: None,
 })
 let rows = @delta.read_snapshot("path/to/table", snapshot, Some(100))
 ```

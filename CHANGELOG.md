@@ -4,6 +4,26 @@
 
 ## [Unreleased]
 
+> **SemVer 提示**：以下 R1–R4 变更包含三处公开类型签名调整（`AddFile.partition_values`、`ScanFilter.partitions`、`ColumnPredicate.value`），候选版本号为 **0.5.0**。当前 `mooncakes.io` 已发布版本仍为 **0.4.0**；以下更新仅位于本地仓库源码，尚未发布或触发远端 GitHub Actions 重跑。
+
+### Added
+
+- R1–R6 `null`/空字符串分区与精确 `Int64` 统计/剪枝（2026-12-21 本地验证基线：`moon 0.1.20261207` / `moonc v1.0.0-rc2+ca74ebe6d` / `moonrun 0.1.20261207`）：
+  - **R1 (`src/json_util.mbt`)**：新增 `json_object_pairs_nullable` 保留 `Json::Null => None` 与 `Json::String(s) => Some(s)`；新增 `ExactNumber`（`ExactInt(Int64) | ExactFloat(Double) | ExactOutOfRange`）与 `json_as_exact_number`；`json_as_int64`/`json_as_int` 改为直接解析 JSON 十进制 `repr`（拒绝小数、指数与溢出），消除大整数经 `Double` 的精度丢失
+  - **R2 (`src/types.mbt`, `src/actions.mbt`, `src/checkpoint.mbt`, `src/snapshot.mbt`)**：`parse_add` 保留 `null` 分区值；`cp_map_pairs` 返回 `Array[(String, String?)]?`，使 Parquet map value 在 `def < max_def` 时映射为 `None` 而非 `""`；`finalize_snapshot` 对 `nullable=false` 分区列出现 `null` 返回 `DeltaError::ParseError`；修复 `src/checkpoint.mbt` 中 `cp_find_list`/`cp_find_map` 仅匹配 2-level 路径导致无法解析 `delta-rs 1.6.6` 标准 3-level Parquet Map/List checkpoint 路径（如 `add.partitionValues.key_value.{key,value}`、`metaData.partitionColumns.list.element`）的问题
+  - **R3 (`src/read.mbt`, `src/shred.mbt`)**：引入三态 `PartitionLookup { Missing; Null; Value(String) }`，在扁平与嵌套读取两条路径上统一区分“缺键”、“SQL `NULL`”、“空字符串 `""`”与非空字面值；`Null` 分区在 `nullable=true` 时直接回填 `CellNull`（不再回退查找 Parquet 物理列），`nullable=false` 返回 `ParseError`；非分区缺列仍返回 `Unsupported`
+  - **R4 (`src/scan.mbt`)**：`partition_matches` 改为精确 `Option[String]` 匹配（`None` 仅匹配 `null`，`Some("")` 仅匹配 `""`，`Some("null")` 仅匹配字面 `"null"`，缺键不匹配）；引入 `PredicateValue { IntVal(Int64); FloatVal(Double) }` 与精确 `Int64`/混合 `Int64`-`Double` 比较，对缺失/`null`/非数值/`ExactOutOfRange`/`NaN`/`Infinity`/`-0.0`/`min > max` 及嵌套列路径保守不剪枝（零假阴性）
+  - **R5 (`src/write.mbt`)**：整数列（`Byte`/`Short`/`Int32`/`Int64`）输出精确十进制 `Int64` `minValues`/`maxValues` JSON（不再经 `Double`）；浮点列含 `NaN`/`Infinity`/`-Infinity` 时省略该列统计边界
+  - **CLI (`src/cmd/delta/main.mbt`)**：`scan` 新增 `--partition-null <col>`（匹配 SQL `NULL`），保留 `--partition k=v` 精确匹配字面字符串（支持 `k=` 与 `k=null`）；`parse_where` 直接解析纯十进制整数为 `Int64`（溢出向 stderr 报错并以退出码 1 结束）
+  - **R6 测试与外部引擎夹具**：`src/delta_wbtest.mbt` 新增 12 个回归测试（A.1–A.6 分区边界与负例、B.1–B.6 全 8 个 `Int64` 边界 × 5 运算符、混合比较、大整数元数据、保守回退、写侧精确 stats、250 例种子化差分属性测试），单元测试 **56 → 68（68/68 passed）**；新增真实 `delta-rs 1.6.6` / `DuckDB 1.5.6` 夹具 `artifacts/interop-null-bigint/` 与校验脚本 `artifacts/acceptance/interop_null_bigint.py`（`--verify` 含 40/40 精确 `big-int64` 扫描矩阵与 `--verify-written` 写回对拍全过）
+  - **CI 与文档**：`.github/workflows/ci.yml` 的 Linux/Windows `moon check` 升级为 `--deny-warn`、Linux 增加 `moon fmt --check`、双平台增加 `interop_null_bigint.py --verify`；同步更新 `README.md`、`CHANGELOG.md`、`docs/协议兼容性与互操作范围.md` 与 `docs/测试说明.md`
+
+### Breaking Changes (vs `0.4.0`, candidate `0.5.0`)
+
+- `AddFile.partition_values`: `Array[(String, String)]` → `Array[(String, String?)]`
+- `ScanFilter.partitions`: `Array[(String, String)]` → `Array[(String, String?)]`
+- `ColumnPredicate.value`: `Double` → `PredicateValue` (`IntVal(Int64) | FloatVal(Double)`)
+
 ### Changed
 
 - `moonc >= 1.0.0-rc1` 工具链兼容与零警告清理（2026-11-27 本地验证基线：`moon 0.1.20261126` / `moonc v1.0.0-rc1+3c0520448` / `moonrun 0.1.20261126`；当前 `mooncakes.io` 已发布版本仍为 `0.4.0`，以下兼容更新位于本地仓库源码，尚未重新发布或重跑远端 GitHub Actions）：
