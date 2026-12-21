@@ -2,13 +2,13 @@
 
 本项目遵循语义化版本；格式参考 Keep a Changelog。
 
-## [Unreleased]
+## [0.5.0] - 2026-12-21
 
-> **SemVer 提示**：以下 R1–R4 变更包含三处公开类型签名调整（`AddFile.partition_values`、`ScanFilter.partitions`、`ColumnPredicate.value`），候选版本号为 **0.5.0**。当前 `mooncakes.io` 已发布版本仍为 **0.4.0**；以下更新仅位于本地仓库源码，尚未发布或触发远端 GitHub Actions 重跑。
+> **SemVer 说明**：本版本包含三处公开类型签名调整（`AddFile.partition_values`、`ScanFilter.partitions`、`ColumnPredicate.value`），按语义化版本升至 **0.5.0**。双平台 GitHub Actions CI 已通过：`run 50825164834`（`246d854`）与 `run 50826671635`（`99e8df6`）。
 
 ### Added
 
-- R1–R6 `null`/空字符串分区与精确 `Int64` 统计/剪枝（2026-12-21 本地验证基线：`moon 0.1.20261207` / `moonc v1.0.0-rc2+ca74ebe6d` / `moonrun 0.1.20261207`）：
+- R1–R6 `null`/空字符串分区与精确 `Int64` 统计/剪枝（验证基线：`moon 0.1.20261207` / `moonc v1.0.0-rc2+ca74ebe6d` / `moonrun 0.1.20261207`）：
   - **R1 (`src/json_util.mbt`)**：新增 `json_object_pairs_nullable` 保留 `Json::Null => None` 与 `Json::String(s) => Some(s)`；新增 `ExactNumber`（`ExactInt(Int64) | ExactFloat(Double) | ExactOutOfRange`）与 `json_as_exact_number`；`json_as_int64`/`json_as_int` 改为直接解析 JSON 十进制 `repr`（拒绝小数、指数与溢出），消除大整数经 `Double` 的精度丢失
   - **R2 (`src/types.mbt`, `src/actions.mbt`, `src/checkpoint.mbt`, `src/snapshot.mbt`)**：`parse_add` 保留 `null` 分区值；`cp_map_pairs` 返回 `Array[(String, String?)]?`，使 Parquet map value 在 `def < max_def` 时映射为 `None` 而非 `""`；`finalize_snapshot` 对 `nullable=false` 分区列出现 `null` 返回 `DeltaError::ParseError`；修复 `src/checkpoint.mbt` 中 `cp_find_list`/`cp_find_map` 仅匹配 2-level 路径导致无法解析 `delta-rs 1.6.6` 标准 3-level Parquet Map/List checkpoint 路径（如 `add.partitionValues.key_value.{key,value}`、`metaData.partitionColumns.list.element`）的问题
   - **R3 (`src/read.mbt`, `src/shred.mbt`)**：引入三态 `PartitionLookup { Missing; Null; Value(String) }`，在扁平与嵌套读取两条路径上统一区分“缺键”、“SQL `NULL`”、“空字符串 `""`”与非空字面值；`Null` 分区在 `nullable=true` 时直接回填 `CellNull`（不再回退查找 Parquet 物理列），`nullable=false` 返回 `ParseError`；非分区缺列仍返回 `Unsupported`
@@ -18,7 +18,7 @@
   - **R6 测试与外部引擎夹具**：`src/delta_wbtest.mbt` 新增 12 个回归测试（A.1–A.6 分区边界与负例、B.1–B.6 全 8 个 `Int64` 边界 × 5 运算符、混合比较、大整数元数据、保守回退、写侧精确 stats、250 例种子化差分属性测试），单元测试 **56 → 68（68/68 passed）**；新增真实 `delta-rs 1.6.6` / `DuckDB 1.5.6` 夹具 `artifacts/interop-null-bigint/` 与校验脚本 `artifacts/acceptance/interop_null_bigint.py`（`--verify` 含 40/40 精确 `big-int64` 扫描矩阵与 `--verify-written` 写回对拍全过）
   - **CI 与文档**：`.github/workflows/ci.yml` 的 Linux/Windows `moon check` 升级为 `--deny-warn`、Linux 增加 `moon fmt --check`、双平台增加 `interop_null_bigint.py --verify`；同步更新 `README.md`、`CHANGELOG.md`、`docs/协议兼容性与互操作范围.md` 与 `docs/测试说明.md`
 
-### Breaking Changes (vs `0.4.0`, candidate `0.5.0`)
+### Breaking Changes (vs `0.4.0`)
 
 - `AddFile.partition_values`: `Array[(String, String)]` → `Array[(String, String?)]`
 - `ScanFilter.partitions`: `Array[(String, String)]` → `Array[(String, String?)]`
@@ -26,7 +26,7 @@
 
 ### Changed
 
-- `moonc >= 1.0.0-rc1` 工具链兼容与零警告清理（2026-11-27 本地验证基线：`moon 0.1.20261126` / `moonc v1.0.0-rc1+3c0520448` / `moonrun 0.1.20261126`；当前 `mooncakes.io` 已发布版本仍为 `0.4.0`，以下兼容更新位于本地仓库源码，尚未重新发布或重跑远端 GitHub Actions）：
+- `moonc >= 1.0.0-rc1` 工具链兼容与零警告清理（初始基线 2026-11-27：`moon 0.1.20261126` / `moonc v1.0.0-rc1+3c0520448` / `moonrun 0.1.20261126`；随后在 `moonc v1.0.0-rc2+ca74ebe6d` 上通过双平台 CI `50825164834` / `50826671635`）：
   - 核心包与 CLI/示例（`src/`）：移除 `src/moon.pkg` 未使用的 `moonbitlang/core/env` 导入，将 `src/cmd/delta/moon.pkg` 与 `src/cmd/delta/main.mbt` 中的包别名改为 `@moondelta` 以消除重复别名警告；迁移 `derive(...)` → `#derive(...)`、`not(...)` → `!expr`、`base=10` → `radix=10`、`.substring(...)` → 切片、`.to_string()` → `.to_owned()`、`Map::new()` → `{}`；收敛 `RecoverySink`/`ReplayState`/`TxnIntent`/`NestWriteCtx`/`TxnFault` 为 `priv`（`src/pkg.generated.mbti` 仅移除此 5 个内部类型，公开 API 不变）；修复 `src/txn.mbt` 中 `final` 保留字命名、`src/atomic_file.mbt` target 条件门控与 `#warnings` 注解、以及 `src/delta_wbtest.mbt` 未使用绑定与字符串插值，并执行 `moon fmt`
   - Vendored Parquet（`src/vendor/parquet/`）：移除 `moon.pkg` 未使用导入并对 `moonbitlang/x/fs` 按目标平台门控，迁移 `#derive(...)`，移除未使用的私有函数（`decode_delta_binary_packed`、`build_rows`、`collect_write_leaves`）与 `writer.mbt` 不可达分支，执行 `moon fmt`（详见 `src/vendor/parquet/NOTICE.md` 第 4 项）
   - 验证与文档：`moon check --target native/js/wasm --deny-warn`、`moon fmt --check` 均为 0 errors / 0 warnings，`moon test --target native` 56/56 通过，5 个 native 二进制构建、CLI/示例冒烟、`selfcheck.py` 与 `test_transactions_windows.py` 本地通过（`test_verifier.py` 与 `check_verifier_gaps_closed.py` 需 `deltalake`/`pyarrow`，本机 Windows Python 未安装）；同步更新 `申报书.md`、`README.md`、`CHANGELOG.md`、`THIRD_PARTY_NOTICES.md` 与 `docs/测试说明.md`

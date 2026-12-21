@@ -6,11 +6,11 @@ A Delta Lake transaction-log and Parquet table-format implementation in MoonBit.
 
 The project targets a deliberately bounded subset of the Delta Transaction Log Protocol: reader version 1 and writer version 2 for tables whose required features and physical types are supported here. Fixture-based interoperability with delta-rs and DuckDB is evidence for those fixtures, not a claim of complete compatibility with every standard Delta table.
 
-The latest registry release is **0.4.0**, published on November 12, 2026. A clean consumer project installed the registry package and verified native table creation, transactional append, snapshot reopening, and content readback. See the [publication evidence](artifacts/acceptance/mooncakes-0.4.0/README.md). Since that release, the repository source tree has been updated for `moonc >= 1.0.0-rc1` (verified locally on `moonc v1.0.0-rc2+ca74ebe6d` with zero errors and zero warnings; **not yet re-published** to mooncakes.io) and adds null/empty-string partition handling (including 3-level Parquet checkpoints) plus exact `Int64` JSON/stats/pruning support (with breaking API refinements candidate for `0.5.0`, see [CHANGELOG](CHANGELOG.md)). See the [Chinese project proposal](申报书.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
+The current release version is **0.5.0** (December 21, 2026; supersedes the historical **0.4.0** release from November 12, 2026, whose consumer verification is archived in [`artifacts/acceptance/mooncakes-0.4.0/README.md`](artifacts/acceptance/mooncakes-0.4.0/README.md)). It targets `moonc >= 1.0.0-rc2` (verified with zero errors and zero warnings on `moonc v1.0.0-rc2+ca74ebe6d`) and adds null/empty-string partition handling (including 3-level Parquet checkpoints) plus exact `Int64` JSON/stats/pruning support, with breaking API refinements documented in [CHANGELOG](CHANGELOG.md). See the [Chinese project proposal](申报书.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
 
 ## Current Status
 
-The current source tree (built on the 0.4.0 baseline with `moonc >= 1.0.0-rc1` compatibility updates and upcoming `0.5.0` fixes) includes:
+The **0.5.0** release includes:
 
 - Delta JSON log replay for supported actions, snapshots, history, time travel, null and empty-string partition filtering (`--partition-null <col>` vs `--partition k=v`), and exact `Int64` / conservative scalar `min`/`max` file pruning (zero false negatives around `±2^53` and `Int64::MIN`/`MAX`).
 - Flat and nested (`struct`, standard three-level `list`, and `map`) Parquet reads and writes for the supported primitive types, including null and empty nested values and null partition values.
@@ -20,7 +20,7 @@ The current source tree (built on the 0.4.0 baseline with `moonc >= 1.0.0-rc1` c
 - A dry-run-first recovery API. Automatic cleanup is restricted to explicitly managed tables and files whose transaction ownership and lack of historical references can be established.
 - POSIX `flock` and Windows `LockFileEx` maintenance locks. The lock primitives have same-process multithread contention tests; concurrent full write workflows from multiple threads in one process are outside the support contract. Callers must serialize writes to the same table.
 
-The latest recorded general CI run on the 0.4.0 baseline (`5acf66c`) passed both Linux and Windows jobs: [run 43178199048](https://github.com/xiguaAp6y3/moondelta-core/actions/runs/43178199048). Remote CI (including Linux/POSIX-only suites) has not yet been re-run on the local `moonc >= 1.0.0-rc1` / `rc2` commits. On `2026-12-21`, local verification on Windows (`moon 0.1.20261207`, `moonc v1.0.0-rc2+ca74ebe6d`, `moonrun 0.1.20261207`, and `.tools/pyenv` with `deltalake 1.6.6` / `pyarrow 26.0.0` / `duckdb 1.5.6`) passed `moon check --target native/js/wasm --deny-warn` (0 errors, 0 warnings), `moon fmt --check`, `moon test --target native --deny-warn` (68/68), native builds for all 6 executables, `artifacts/acceptance/interop_null_bigint.py --verify` (external null/empty/checkpoint/nested partitions + 40/40 exact `big-int64` scans + written `Int64` boundary readback via `delta-rs` and `DuckDB`), `artifacts/acceptance/powerloss/selfcheck.py`, `artifacts/acceptance/test_transactions_windows.py` (7/7), `test_verifier.py`, `check_verifier_gaps_closed.py`, `d2_verify.py` (17/17), `d3_verify.py` (40/40), and `all_types_verify.py`. Windows CI validates the Windows transaction and recovery contract, not power-loss durability.
+Both Linux and Windows CI jobs passed on `moonc v1.0.0-rc2+ca74ebe6d` for commit `246d854` ([run 50825164834](https://github.com/xiguaAp6y3/moondelta-core/actions/runs/50825164834)) and `99e8df6` ([run 50826671635](https://github.com/xiguaAp6y3/moondelta-core/actions/runs/50826671635)), covering `moon check --deny-warn` (native/js/wasm on Linux, native on Windows), `moon fmt --check`, unit tests (68/68), builds, `interop_null_bigint.py --verify`, verifier gap checks, POSIX `lock_threads`, `test_atomic_commit`, `test_recover_interrupts`, and the Windows intent/recovery/`LockFileEx` matrix. (The earlier `0.4.0` baseline CI run on `5acf66c` is [run 43178199048](https://github.com/xiguaAp6y3/moondelta-core/actions/runs/43178199048).) Local verification on `2026-12-21` (`moon 0.1.20261207`, `moonc v1.0.0-rc2+ca74ebe6d`, `moonrun 0.1.20261207`, `.tools/pyenv` with `deltalake 1.6.6` / `pyarrow 26.0.0` / `duckdb 1.5.6`) also passed `interop_null_bigint.py --verify` (including 40/40 exact `big-int64` scans and written `Int64` boundary readback via `delta-rs` and `DuckDB`), `d2_verify.py` (17/17), `d3_verify.py` (40/40), and `all_types_verify.py`. Windows CI validates the Windows transaction and recovery contract, not power-loss durability.
 
 ## Power-Loss Model Evidence
 
@@ -32,12 +32,12 @@ Evidence and exact environment details: [`artifacts/acceptance/powerloss/ci-2026
 
 ## Quick Start
 
-Requirements: the MoonBit toolchain (`moonc >= 1.0.0-rc1` when building from the current repository source; the published `0.4.0` package on `mooncakes.io` was validated with MoonBit `0.1.20261104` and emitted compiler warnings).
+Requirements: the MoonBit toolchain (`moonc >= 1.0.0-rc2`; verified with `moonc v1.0.0-rc2+ca74ebe6d`, zero warnings).
 
-Install the published 0.4.0 package:
+Install version 0.5.0:
 
 ```bash
-moon add xiguaAp6y3/moondelta-core@0.4.0
+moon add xiguaAp6y3/moondelta-core@0.5.0
 ```
 
 To run the unit tests, runnable examples, and CLI from a repository checkout:
@@ -60,7 +60,7 @@ moon run --target native src/cmd/delta -- scan artifacts/interop-null-bigint/big
 moon run --target native src/cmd/delta -- read fixtures/delta/covid --limit 5
 ```
 
-Partition filter flags in `scan` (current repository source; not yet in published `0.4.0`):
+Partition filter flags in `scan`:
 
 - `--partition-null <col>` matches SQL `NULL` partition values (`(col, None)`).
 - `--partition k=v` matches exact literal string values (`(k, Some(v))`), so `--partition dt=` matches the empty string `""` and `--partition dt=null` matches the literal string `"null"` without ambiguity.
@@ -72,7 +72,7 @@ The CLI also provides `create`, `recover`, `query`, and `manage` commands. Recov
 
 ## Library Example
 
-> **Breaking API note (unreleased local source, candidate `0.5.0`, vs published `0.4.0`):** `AddFile.partition_values` changed from `Array[(String, String)]` to `Array[(String, String?)]`, `ScanFilter.partitions` changed from `Array[(String, String)]` to `Array[(String, String?)]`, and `ColumnPredicate.value` changed from `Double` to `PredicateValue` (`IntVal(Int64) | FloatVal(Double)`). Callers targeting published `@0.4.0` on `mooncakes.io` use plain `String` and `Double`.
+> **Breaking API note (`0.5.0` vs `0.4.0`):** `AddFile.partition_values` changed from `Array[(String, String)]` to `Array[(String, String?)]`, `ScanFilter.partitions` changed from `Array[(String, String)]` to `Array[(String, String?)]`, and `ColumnPredicate.value` changed from `Double` to `PredicateValue` (`IntVal(Int64) | FloatVal(Double)`). Callers pinned to `@0.4.0` use plain `String` and `Double`.
 
 ```moonbit
 let table = @delta.DeltaTable::open("path/to/table")
