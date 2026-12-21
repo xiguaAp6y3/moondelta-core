@@ -1,0 +1,16 @@
+Warning: [0027]
+   ╭─[ \\?\E:\Project\Moonbit Hackson\P1 RE\_build\acceptance-tmp\mooncakes-0.5.0\src\moon.pkg:6:3 ]
+   │
+ 6 │   "is-main": true,
+   │   ────┬────  
+   │       ╰────── `is-main: true` is deprecated; use `pkgtype(kind: "executable")` instead.
+───╯
+Finished. moon: ran 7 tasks, now up to date
+Warning: [0027]
+   ╭─[ \\?\E:\Project\Moonbit Hackson\P1 RE\_build\acceptance-tmp\mooncakes-0.5.0\src\moon.pkg:6:3 ]
+   │
+ 6 │   "is-main": true,
+   │   ────┬────  
+   │       ╰────── `is-main: true` is deprecated; use `pkgtype(kind: "executable")` instead.
+───╯
+ok: registry 0.5.0 v0->v1 id=9007199254740993 keep=1 skip=1 txn_id_length=32 cp_rows=2 cp_null_scan=1
