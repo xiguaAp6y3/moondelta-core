@@ -1,0 +1,480 @@
+{
+  "generator": {
+    "deltalake": "1.6.6",
+    "pyarrow": "26.0.0",
+    "duckdb": "1.5.6"
+  },
+  "tables": {
+    "string-null-empty": {
+      "path": "string-null-empty",
+      "delta_rs_rows": [
+        {
+          "id": 1,
+          "dt": null
+        },
+        {
+          "id": 2,
+          "dt": null
+        },
+        {
+          "id": 3,
+          "dt": "abc"
+        }
+      ],
+      "duckdb_rows": [
+        {
+          "id": 1,
+          "dt": null
+        },
+        {
+          "id": 2,
+          "dt": ""
+        },
+        {
+          "id": 3,
+          "dt": "abc"
+        }
+      ],
+      "log_adds": [
+        {
+          "log_file": "00000000000000000000.json",
+          "path": "dt=__HIVE_DEFAULT_PARTITION__/part-00000-3cc8d55d-89d3-4574-87d1-378475aede95-c000.snappy.parquet",
+          "partitionValues": {
+            "dt": null
+          },
+          "stats": "{\"numRecords\":1,\"minValues\":{\"id\":1},\"maxValues\":{\"id\":1},\"nullCount\":{\"id\":0}}"
+        },
+        {
+          "log_file": "00000000000000000001.json",
+          "path": "dt=/part-00000-7e018901-f69e-4068-9a35-15c4d91ca09f-c000.snappy.parquet",
+          "partitionValues": {
+            "dt": ""
+          },
+          "stats": "{\"numRecords\":1,\"minValues\":{\"id\":2},\"maxValues\":{\"id\":2},\"nullCount\":{\"id\":0}}"
+        },
+        {
+          "log_file": "00000000000000000002.json",
+          "path": "dt=abc/part-00000-8aeac97e-e0c8-4d6e-82df-45ca982fc4f7-c000.snappy.parquet",
+          "partitionValues": {
+            "dt": "abc"
+          },
+          "stats": "{\"numRecords\":1,\"minValues\":{\"id\":3},\"maxValues\":{\"id\":3},\"nullCount\":{\"id\":0}}"
+        }
+      ],
+      "empty_string_preserved_in_log": true,
+      "empty_string_readback_by_delta_rs": null,
+      "null_partition_file_count": 1,
+      "empty_partition_file_count": 1,
+      "abc_partition_file_count": 1
+    },
+    "typed-null-partitions": {
+      "path": "typed-null-partitions",
+      "delta_rs_rows": [
+        {
+          "val": 100,
+          "p_int": null,
+          "p_long": 1,
+          "p_bool": true,
+          "p_date": "2026-01-01",
+          "p_str": null
+        },
+        {
+          "val": 101,
+          "p_int": 1,
+          "p_long": null,
+          "p_bool": null,
+          "p_date": "2026-01-01",
+          "p_str": "x"
+        },
+        {
+          "val": 102,
+          "p_int": 2,
+          "p_long": 2,
+          "p_bool": false,
+          "p_date": null,
+          "p_str": "y"
+        },
+        {
+          "val": 200,
+          "p_int": 7,
+          "p_long": 9007199254740993,
+          "p_bool": true,
+          "p_date": "2026-01-02",
+          "p_str": "ok"
+        }
+      ],
+      "duckdb_rows": [
+        {
+          "val": 100,
+          "p_int": null,
+          "p_long": 1,
+          "p_bool": true,
+          "p_date": "2026-01-01",
+          "p_str": null
+        },
+        {
+          "val": 101,
+          "p_int": 1,
+          "p_long": null,
+          "p_bool": null,
+          "p_date": "2026-01-01",
+          "p_str": "x"
+        },
+        {
+          "val": 102,
+          "p_int": 2,
+          "p_long": 2,
+          "p_bool": false,
+          "p_date": null,
+          "p_str": "y"
+        },
+        {
+          "val": 200,
+          "p_int": 7,
+          "p_long": 9007199254740993,
+          "p_bool": true,
+          "p_date": "2026-01-02",
+          "p_str": "ok"
+        }
+      ],
+      "log_adds": [
+        {
+          "log_file": "00000000000000000000.json",
+          "path": "p_int=__HIVE_DEFAULT_PARTITION__/p_long=1/p_bool=true/p_date=2026-01-01/p_str=__HIVE_DEFAULT_PARTITION__/part-00000-5e32ba59-9372-456a-9b35-1e39ecc6c858-c000.snappy.parquet",
+          "partitionValues": {
+            "p_str": null,
+            "p_bool": "true",
+            "p_int": null,
+            "p_date": "2026-01-01",
+            "p_long": "1"
+          }
+        },
+        {
+          "log_file": "00000000000000000001.json",
+          "path": "p_int=1/p_long=__HIVE_DEFAULT_PARTITION__/p_bool=__HIVE_DEFAULT_PARTITION__/p_date=2026-01-01/p_str=x/part-00000-66627ef9-5291-471b-9c82-cabbbff46e2b-c000.snappy.parquet",
+          "partitionValues": {
+            "p_date": "2026-01-01",
+            "p_str": "x",
+            "p_bool": null,
+            "p_int": "1",
+            "p_long": null
+          }
+        },
+        {
+          "log_file": "00000000000000000002.json",
+          "path": "p_int=2/p_long=2/p_bool=false/p_date=__HIVE_DEFAULT_PARTITION__/p_str=y/part-00000-11b28cb2-779f-4363-acd8-43ca4c9a90e2-c000.snappy.parquet",
+          "partitionValues": {
+            "p_date": null,
+            "p_long": "2",
+            "p_int": "2",
+            "p_bool": "false",
+            "p_str": "y"
+          }
+        },
+        {
+          "log_file": "00000000000000000003.json",
+          "path": "p_int=7/p_long=9007199254740993/p_bool=true/p_date=2026-01-02/p_str=ok/part-00000-cc396560-fcf4-4996-8485-e7a84e0abd1c-c000.snappy.parquet",
+          "partitionValues": {
+            "p_date": "2026-01-02",
+            "p_bool": "true",
+            "p_int": "7",
+            "p_long": "9007199254740993",
+            "p_str": "ok"
+          }
+        }
+      ]
+    },
+    "checkpoint-null-partition": {
+      "path": "checkpoint-null-partition",
+      "checkpoint_version": 1,
+      "checkpoint_file": "00000000000000000001.checkpoint.parquet",
+      "checkpoint_partition_values": [
+        {
+          "p_int": "42",
+          "dt": "2026-01-01"
+        },
+        {
+          "dt": null,
+          "p_int": null
+        }
+      ],
+      "delta_rs_rows": [
+        {
+          "id": 1,
+          "dt": null,
+          "p_int": null
+        },
+        {
+          "id": 2,
+          "dt": "2026-01-01",
+          "p_int": 42
+        }
+      ],
+      "duckdb_rows": [
+        {
+          "id": 1,
+          "dt": null,
+          "p_int": null
+        },
+        {
+          "id": 2,
+          "dt": "2026-01-01",
+          "p_int": 42
+        }
+      ]
+    },
+    "checkpoint-only-null-partition": {
+      "path": "checkpoint-only-null-partition",
+      "checkpoint_version": 1,
+      "checkpoint_file": "00000000000000000001.checkpoint.parquet",
+      "removed_json_logs": [
+        "00000000000000000000.json",
+        "00000000000000000001.json"
+      ],
+      "checkpoint_partition_values": [
+        {
+          "p_int": "42",
+          "dt": "2026-01-01"
+        },
+        {
+          "dt": null,
+          "p_int": null
+        }
+      ],
+      "delta_rs_rows": [
+        {
+          "id": 1,
+          "dt": null,
+          "p_int": null
+        },
+        {
+          "id": 2,
+          "dt": "2026-01-01",
+          "p_int": 42
+        }
+      ],
+      "duckdb_rows": [
+        {
+          "id": 1,
+          "dt": null,
+          "p_int": null
+        },
+        {
+          "id": 2,
+          "dt": "2026-01-01",
+          "p_int": 42
+        }
+      ]
+    },
+    "nested-null-partition": {
+      "path": "nested-null-partition",
+      "delta_rs_rows": [
+        {
+          "id": 1,
+          "profile": {
+            "name": "alice",
+            "age": 30
+          },
+          "tags": [
+            "x",
+            "y"
+          ],
+          "attrs": {
+            "k": "v"
+          },
+          "dt": null
+        },
+        {
+          "id": 2,
+          "profile": {
+            "name": "bob",
+            "age": 25
+          },
+          "tags": [
+            "z"
+          ],
+          "attrs": {
+            "a": "b"
+          },
+          "dt": "2026-01-01"
+        }
+      ],
+      "duckdb_rows": [
+        {
+          "id": 1,
+          "profile": {
+            "name": "alice",
+            "age": 30
+          },
+          "tags": [
+            "x",
+            "y"
+          ],
+          "attrs": {
+            "k": "v"
+          },
+          "dt": null
+        },
+        {
+          "id": 2,
+          "profile": {
+            "name": "bob",
+            "age": 25
+          },
+          "tags": [
+            "z"
+          ],
+          "attrs": {
+            "a": "b"
+          },
+          "dt": "2026-01-01"
+        }
+      ],
+      "log_adds": [
+        {
+          "log_file": "00000000000000000000.json",
+          "path": "dt=__HIVE_DEFAULT_PARTITION__/part-00000-6c878382-51c8-4760-bd21-c82b2b9e6f6e-c000.snappy.parquet",
+          "partitionValues": {
+            "dt": null
+          }
+        },
+        {
+          "log_file": "00000000000000000001.json",
+          "path": "dt=2026-01-01/part-00000-1cf0a8b7-8b41-499b-b03b-b1fc3eba5984-c000.snappy.parquet",
+          "partitionValues": {
+            "dt": "2026-01-01"
+          }
+        }
+      ]
+    },
+    "big-int64": {
+      "path": "big-int64",
+      "delta_rs_rows": [
+        {
+          "id": -9223372036854775808,
+          "label": "int64_min"
+        },
+        {
+          "id": -9007199254740993,
+          "label": "neg_2p53_m1"
+        },
+        {
+          "id": -9007199254740992,
+          "label": "neg_2p53"
+        },
+        {
+          "id": 9007199254740991,
+          "label": "pos_2p53_m1"
+        },
+        {
+          "id": 9007199254740992,
+          "label": "pos_2p53"
+        },
+        {
+          "id": 9007199254740993,
+          "label": "pos_2p53_p1"
+        },
+        {
+          "id": 9007199254740994,
+          "label": "pos_2p53_p2"
+        },
+        {
+          "id": 9223372036854775807,
+          "label": "int64_max"
+        }
+      ],
+      "duckdb_rows": [
+        {
+          "id": -9223372036854775808,
+          "label": "int64_min"
+        },
+        {
+          "id": -9007199254740993,
+          "label": "neg_2p53_m1"
+        },
+        {
+          "id": -9007199254740992,
+          "label": "neg_2p53"
+        },
+        {
+          "id": 9007199254740991,
+          "label": "pos_2p53_m1"
+        },
+        {
+          "id": 9007199254740992,
+          "label": "pos_2p53"
+        },
+        {
+          "id": 9007199254740993,
+          "label": "pos_2p53_p1"
+        },
+        {
+          "id": 9007199254740994,
+          "label": "pos_2p53_p2"
+        },
+        {
+          "id": 9223372036854775807,
+          "label": "int64_max"
+        }
+      ],
+      "log_stats": [
+        {
+          "log_file": "00000000000000000000.json",
+          "path": "part-00000-b63266ba-2a19-44dc-bcd4-863b65986e05-c000.snappy.parquet",
+          "raw_min": "-9223372036854775808",
+          "raw_max": "-9223372036854775808",
+          "numRecords": 1
+        },
+        {
+          "log_file": "00000000000000000001.json",
+          "path": "part-00000-eb997b8a-ae2a-47b0-b654-e4e81fc737cc-c000.snappy.parquet",
+          "raw_min": "-9007199254740993",
+          "raw_max": "-9007199254740993",
+          "numRecords": 1
+        },
+        {
+          "log_file": "00000000000000000002.json",
+          "path": "part-00000-7bfaff3e-8dcc-4513-a756-bc183666d287-c000.snappy.parquet",
+          "raw_min": "-9007199254740992",
+          "raw_max": "-9007199254740992",
+          "numRecords": 1
+        },
+        {
+          "log_file": "00000000000000000003.json",
+          "path": "part-00000-542b289e-680b-4b12-9a3c-2e62d17e251d-c000.snappy.parquet",
+          "raw_min": "9007199254740991",
+          "raw_max": "9007199254740991",
+          "numRecords": 1
+        },
+        {
+          "log_file": "00000000000000000004.json",
+          "path": "part-00000-94c0bb3f-ab08-465b-b655-f382deeb4ecf-c000.snappy.parquet",
+          "raw_min": "9007199254740992",
+          "raw_max": "9007199254740992",
+          "numRecords": 1
+        },
+        {
+          "log_file": "00000000000000000005.json",
+          "path": "part-00000-1278999b-8b57-4440-9f20-e16fa9289b66-c000.snappy.parquet",
+          "raw_min": "9007199254740993",
+          "raw_max": "9007199254740993",
+          "numRecords": 1
+        },
+        {
+          "log_file": "00000000000000000006.json",
+          "path": "part-00000-4bdfdfa3-5ed8-443c-bdb7-306057f5e189-c000.snappy.parquet",
+          "raw_min": "9007199254740994",
+          "raw_max": "9007199254740994",
+          "numRecords": 1
+        },
+        {
+          "log_file": "00000000000000000007.json",
+          "path": "part-00000-29550ee2-9378-4a07-8279-0aba51a1ec98-c000.snappy.parquet",
+          "raw_min": "9223372036854775807",
+          "raw_max": "9223372036854775807",
+          "numRecords": 1
+        }
+      ]
+    }
+  }
+}
