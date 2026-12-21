@@ -62,7 +62,7 @@ pub(all) struct TableInfo {
 #derive(Eq, Debug)
 pub(all) struct AddFile {
   path : String
-  partition_values : Array[(String, String)]
+  partition_values : Array[(String, String?)]
   size : Int64
   modification_time : Int64
   data_change : Bool

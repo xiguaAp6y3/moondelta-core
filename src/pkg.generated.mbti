@@ -42,6 +42,8 @@ pub fn json_as_bool(@json.Json) -> Bool?
 
 pub fn json_as_double(@json.Json) -> Double?
 
+pub fn json_as_exact_number(@json.Json) -> ExactNumber?
+
 pub fn json_as_int(@json.Json) -> Int32?
 
 pub fn json_as_int64(@json.Json) -> Int64?
@@ -61,6 +63,8 @@ pub fn json_field_int(@json.Json, String) -> Int32?
 pub fn json_field_int64(@json.Json, String) -> Int64?
 
 pub fn json_field_string(@json.Json, String) -> String?
+
+pub fn json_object_pairs_nullable(@json.Json) -> Array[(String, String?)]
 
 pub fn json_object_pairs_string(@json.Json) -> Array[(String, String)]
 
@@ -145,7 +149,7 @@ pub(all) enum Action {
 #derive(Eq, @debug.Debug)
 pub(all) struct AddFile {
   path : String
-  partition_values : Array[(String, String)]
+  partition_values : Array[(String, String?)]
   size : Int64
   modification_time : Int64
   data_change : Bool
@@ -180,7 +184,7 @@ pub(all) struct CheckpointInfo {
 pub(all) struct ColumnPredicate {
   column : String
   op : CompareOp
-  value : Double
+  value : PredicateValue
 }
 
 #derive(Eq, @debug.Debug)
@@ -243,10 +247,23 @@ pub(all) enum DeltaType {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum ExactNumber {
+  ExactInt(Int64)
+  ExactFloat(Double)
+  ExactOutOfRange
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct HistoryEntry {
   version : Int32
   timestamp : Int64?
   operation : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PredicateValue {
+  IntVal(Int64)
+  FloatVal(Double)
 }
 
 #derive(Eq, @debug.Debug)
@@ -302,7 +319,7 @@ pub(all) struct RemoveFile {
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ScanFilter {
-  partitions : Array[(String, String)]
+  partitions : Array[(String, String?)]
   predicate : ColumnPredicate?
 }
 

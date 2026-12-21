@@ -203,11 +203,33 @@ fn apply_action(st : ReplayState, action : Action) -> Unit raise DeltaError {
 }
 
 ///|
+fn validate_partition_nullability(
+  metadata : TableInfo,
+  files : Array[AddFile],
+) -> Unit raise DeltaError {
+  for f in files {
+    for pair in f.partition_values {
+      let (k, v) = pair
+      if v is None {
+        for field in metadata.schema.fields {
+          if field.name == k && !field.nullable {
+            raise DeltaError::ParseError(
+              "partition column '\{k}' is NOT NULL in Delta schema but partitionValues contains null for file '\{f.path}'",
+            )
+          }
+        }
+      }
+    }
+  }
+}
+
+///|
 fn finalize_snapshot(
   st : ReplayState,
   target_version : Int32,
 ) -> Snapshot raise DeltaError {
   validate_protocol(st.protocol)
+  validate_partition_nullability(st.metadata, st.files)
   let mut total_rows = 0L
   let mut total_bytes = 0L
   for f in st.files {

@@ -93,32 +93,76 @@ fn parquet_value_of(cell : Cell) -> @parquet.Value raise DeltaError {
 }
 
 ///|
-fn numeric_bounds(cells : Array[Cell]) -> (Double?, Double?) {
-  let mut lo : Double? = None
-  let mut hi : Double? = None
-  for cell in cells {
-    let v = match cell {
-      CellI32(x) => Some(x.to_double())
-      CellI64(x) => Some(x.to_double())
-      CellF32(x) => Some(x.to_double())
-      CellF64(x) => Some(x)
-      _ => None
-    }
-    match v {
-      Some(d) => {
-        lo = match lo {
-          Some(old) => if d < old { Some(d) } else { Some(old) }
-          None => Some(d)
+priv enum StatBound {
+  IntBound(Int64, Int64)
+  FloatBound(Double, Double)
+}
+
+///|
+fn stat_bounds_for_column(col : ReadColumn) -> StatBound? {
+  match col.type_ {
+    ByteType | ShortType | Int32Type | Int64Type => {
+      let mut lo : Int64? = None
+      let mut hi : Int64? = None
+      for cell in col.cells {
+        let v = match cell {
+          CellI32(x) => Some(x.to_int64())
+          CellI64(x) => Some(x)
+          _ => None
         }
-        hi = match hi {
-          Some(old) => if d > old { Some(d) } else { Some(old) }
-          None => Some(d)
+        match v {
+          Some(n) => {
+            lo = match lo {
+              Some(old) => if n < old { Some(n) } else { Some(old) }
+              None => Some(n)
+            }
+            hi = match hi {
+              Some(old) => if n > old { Some(n) } else { Some(old) }
+              None => Some(n)
+            }
+          }
+          None => ()
         }
       }
-      None => ()
+      match (lo, hi) {
+        (Some(a), Some(b)) => Some(IntBound(a, b))
+        _ => None
+      }
     }
+    FloatType | DoubleType => {
+      let mut lo : Double? = None
+      let mut hi : Double? = None
+      for cell in col.cells {
+        let v = match cell {
+          CellF32(x) => Some(x.to_double())
+          CellF64(x) => Some(x)
+          _ => None
+        }
+        match v {
+          Some(d) => {
+            if d.is_nan() || d.is_inf() {
+              // 非有限浮点不能写入标准 JSON（NaN/Infinity 非法）
+              return None
+            }
+            lo = match lo {
+              Some(old) => if d < old { Some(d) } else { Some(old) }
+              None => Some(d)
+            }
+            hi = match hi {
+              Some(old) => if d > old { Some(d) } else { Some(old) }
+              None => Some(d)
+            }
+          }
+          None => ()
+        }
+      }
+      match (lo, hi) {
+        (Some(a), Some(b)) => Some(FloatBound(a, b))
+        _ => None
+      }
+    }
+    _ => None
   }
-  (lo, hi)
 }
 
 ///|
@@ -128,19 +172,26 @@ fn build_stats_json(columns : Array[ReadColumn], row_count : Int32) -> String {
   let mut has_numeric = false
   let mut first = true
   for col in columns {
-    let (lo, hi) = numeric_bounds(col.cells)
-    match (lo, hi) {
-      (Some(lo_v), Some(hi_v)) => {
+    match stat_bounds_for_column(col) {
+      Some(bound) => {
         if !first {
           min_sb.write_char(',')
           max_sb.write_char(',')
         }
         first = false
         has_numeric = true
-        min_sb.write_string(json_string(col.name) + ":" + lo_v.to_string())
-        max_sb.write_string(json_string(col.name) + ":" + hi_v.to_string())
+        match bound {
+          IntBound(lo_v, hi_v) => {
+            min_sb.write_string(json_string(col.name) + ":" + lo_v.to_string())
+            max_sb.write_string(json_string(col.name) + ":" + hi_v.to_string())
+          }
+          FloatBound(lo_v, hi_v) => {
+            min_sb.write_string(json_string(col.name) + ":" + lo_v.to_string())
+            max_sb.write_string(json_string(col.name) + ":" + hi_v.to_string())
+          }
+        }
       }
-      _ => ()
+      None => ()
     }
   }
   let sb = StringBuilder()

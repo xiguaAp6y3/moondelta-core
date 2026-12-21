@@ -180,12 +180,12 @@ fn cp_list_strings(
 }
 
 ///|
-/// 消耗一个 string→string map 叶组本记录的槽位；存在条目时返回键值对
+/// 消耗一个 string→string? map 叶组本记录的槽位；存在条目时返回键值对（def < max_def 保留为 None）
 fn cp_map_pairs(
   group : Array[CpCursor],
   name : String,
   rec : Int32,
-) -> Array[(String, String)]? raise DeltaError {
+) -> Array[(String, String?)]? raise DeltaError {
   let kcc = match cp_find_map(group, name, "key") {
     Some(c) => c
     None => return None
@@ -197,7 +197,7 @@ fn cp_map_pairs(
   if kcc.c.at_end() || vcc.c.at_end() {
     raise DeltaError::ParseError("checkpoint map '\{name}' ended early")
   }
-  let out : Array[(String, String)] = []
+  let out : Array[(String, String?)] = []
   let present_def = kcc.c.leaf.max_definition_level - 1
   let def0 = kcc.c.peek_def()
   if def0 <= present_def {
@@ -222,13 +222,17 @@ fn cp_map_pairs(
           "checkpoint map '\{name}' has a non-string key",
         )
     }
-    let value = if vcc.c.peek_def() == vcc.c.leaf.max_definition_level {
+    let value : String? = if vcc.c.peek_def() == vcc.c.leaf.max_definition_level {
       match shred_value_to_cell(vcc.c.leaf.values[vcc.c.pos]) {
-        CellStr(s) => s
-        _ => ""
+        CellStr(s) => Some(s)
+        CellNull => None
+        _ =>
+          raise DeltaError::ParseError(
+            "checkpoint map '\{name}' has a non-string value",
+          )
       }
     } else {
-      ""
+      None
     }
     kcc.c.pos = kcc.c.pos + 1
     vcc.c.pos = vcc.c.pos + 1
@@ -430,10 +434,17 @@ pub fn parse_checkpoint(
         Some(items) => items
         None => []
       }
-      let configuration = match
-        cp_map_pairs(cp_group(cursors, "metaData"), "configuration", rec) {
-        Some(pairs) => pairs
-        None => []
+      let configuration : Array[(String, String)] = []
+      match cp_map_pairs(cp_group(cursors, "metaData"), "configuration", rec) {
+        Some(pairs) =>
+          for pair in pairs {
+            let (k, v) = pair
+            match v {
+              Some(s) => configuration.push((k, s))
+              None => ()
+            }
+          }
+        None => ()
       }
       metadata = Some({
         id,

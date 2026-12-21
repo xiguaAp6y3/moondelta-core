@@ -411,16 +411,29 @@ pub fn read_snapshot_shredded(
     let take = if file_rows < remaining { file_rows } else { remaining }
     let mut idx = 0
     while idx < fields.length() {
-      match partition_value_of(file, fields[idx].name) {
-        Some(raw) => {
-          let cell = cell_from_partition(fields[idx].type_, raw)
+      let field = fields[idx]
+      match partition_value_of(file, field.name) {
+        Null => {
+          if !field.nullable {
+            raise DeltaError::ParseError(
+              "partition column '\{field.name}' is NOT NULL in Delta schema but partitionValues contains null for file '\{file.path}'",
+            )
+          }
+          let mut r = 0
+          while r < take {
+            columns[idx].cells.push(CellNull)
+            r = r + 1
+          }
+        }
+        Value(raw) => {
+          let cell = cell_from_partition(field.type_, raw)
           let mut r = 0
           while r < take {
             columns[idx].cells.push(cell)
             r = r + 1
           }
         }
-        None => {
+        Missing => {
           let mut r = 0
           while r < take {
             columns[idx].cells.push(assembled[idx][r])

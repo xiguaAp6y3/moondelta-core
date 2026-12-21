@@ -86,14 +86,24 @@ fn find_column_index(columns : Array[@parquet.Column], name : String) -> Int32? 
 }
 
 ///|
-fn partition_value_of(file : AddFile, name : String) -> String? {
+priv enum PartitionLookup {
+  Missing
+  Null
+  Value(String)
+}
+
+///|
+fn partition_value_of(file : AddFile, name : String) -> PartitionLookup {
   for pair in file.partition_values {
     let (k, v) = pair
     if k == name {
-      return Some(v)
+      return match v {
+        Some(s) => Value(s)
+        None => Null
+      }
     }
   }
-  None
+  Missing
 }
 
 ///|
@@ -249,7 +259,19 @@ pub fn read_snapshot(
       let field = fields[idx]
       let col = columns[idx]
       match partition_value_of(file, field.name) {
-        Some(raw) => {
+        Null => {
+          if !field.nullable {
+            raise DeltaError::ParseError(
+              "partition column '\{field.name}' is NOT NULL in Delta schema but partitionValues contains null for file '\{file.path}'",
+            )
+          }
+          let mut r = 0
+          while r < take {
+            col.cells.push(CellNull)
+            r = r + 1
+          }
+        }
+        Value(raw) => {
           let cell = cell_from_partition(field.type_, raw)
           let mut r = 0
           while r < take {
@@ -257,7 +279,7 @@ pub fn read_snapshot(
             r = r + 1
           }
         }
-        None =>
+        Missing =>
           match find_column_index(pcols, field.name) {
             Some(pidx) => {
               let physical = pcols[pidx].column_type()

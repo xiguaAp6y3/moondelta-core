@@ -103,7 +103,7 @@ pub fn parse_metadata(j : Json) -> TableInfo raise DeltaError {
 pub fn decode_action_path(encoded : String) -> String raise DeltaError {
   let bytes = @percent.decode(encoded)
   @utf8.decode(bytes[:]) catch {
-    Malformed(_) =>
+    _ =>
       raise DeltaError::ParseError(
         "action path is not valid percent-encoded UTF-8: '\{encoded}'",
       )
@@ -147,7 +147,7 @@ pub fn encode_action_path(path : String) -> String {
 pub fn parse_add(j : Json) -> AddFile raise DeltaError {
   let path = decode_action_path(require_string(j, "path", "add"))
   let partition_values = match json_field(j, "partitionValues") {
-    Some(pv) => json_object_pairs_string(pv)
+    Some(pv) => json_object_pairs_nullable(pv)
     None => []
   }
   let size = match json_field_int64(j, "size") {
