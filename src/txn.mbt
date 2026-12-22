@@ -78,6 +78,22 @@ fn is_safe_relative_path(path : String) -> Bool {
   if path.contains("\\") || path.contains("//") {
     return false
   }
+  for c in path {
+    if c == ':' {
+      return false
+    }
+    if c == '/' {
+      break
+    }
+  }
+  // C-backed filesystem calls treat NUL as the end of a path. Reject control
+  // characters so the validated MoonBit path always names the same file as
+  // the native path passed to the operating system.
+  for c in path {
+    if c.to_int() < 0x20 || c.to_int() == 0x7f {
+      return false
+    }
+  }
   for segment in path.split("/") {
     if segment.char_length() == 0 || segment == "." || segment == ".." {
       return false

@@ -489,7 +489,7 @@ pub fn parse_checkpoint(
         None => []
       }
       files.push({
-        path: decode_action_path(p),
+        path: validate_action_path(decode_action_path(p)),
         partition_values,
         size,
         modification_time,
@@ -504,7 +504,7 @@ pub fn parse_checkpoint(
     // ---- remove（收集被剔除路径） ----
     let remove_path = cp_scalar(cp_group(cursors, "remove"), "path", rec)
     match cp_cell_str(remove_path) {
-      Some(s) => removed.push(decode_action_path(s))
+      Some(s) => removed.push(validate_action_path(decode_action_path(s)))
       None => ()
     }
     // 未知 action 仅在当前记录真实出现（def > 0）时拒绝；

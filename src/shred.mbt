@@ -392,6 +392,7 @@ pub fn read_snapshot_shredded(
     if row_count >= max_rows {
       break
     }
+    ensure_safe_data_file_path(root, file.path)
     let path = root + "/" + file.path
     let data = @fs.read_file_to_bytes(path) catch {
       @fs.IOError(msg) =>

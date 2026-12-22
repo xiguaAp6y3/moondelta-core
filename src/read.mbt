@@ -86,6 +86,26 @@ fn find_column_index(columns : Array[@parquet.Column], name : String) -> Int32? 
 }
 
 ///|
+/// Snapshot is a public value and can be constructed by callers, so repeat the
+/// path checks immediately before opening a data file. Reject existing
+/// symlinked path components that would lead outside the selected table tree.
+fn ensure_safe_data_file_path(
+  root : String,
+  relative : String,
+) -> Unit raise DeltaError {
+  if !is_safe_relative_path(relative) {
+    raise DeltaError::ParseError(
+      "data path must be a safe relative path under the table root",
+    )
+  }
+  if path_has_symlink_component(root, relative) {
+    raise DeltaError::Unsupported(
+      "cannot read data file '\{relative}' through a symbolic link",
+    )
+  }
+}
+
+///|
 priv enum PartitionLookup {
   Missing
   Null
@@ -240,6 +260,7 @@ pub fn read_snapshot(
     if row_count >= max_rows {
       break
     }
+    ensure_safe_data_file_path(root, file.path)
     let path = root + "/" + file.path
     let pf = @parquet.read_file(path) catch {
       @parquet.Unsupported(msg) =>
