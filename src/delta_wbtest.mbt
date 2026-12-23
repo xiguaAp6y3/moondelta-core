@@ -38,6 +38,14 @@ fn snapshot_error_of(root : String) -> String {
 }
 
 ///|
+fn action_path_error(action : String, path : String) -> String {
+  let encoded = @percent.encode(path)
+  let line = "{\"" + action + "\":{\"path\":\"" + encoded + "\"}}"
+  let _ = parse_action(line, 0) catch { err => return "\{err}" }
+  ""
+}
+
+///|
 fn read_error_of(root : String, snapshot : Snapshot) -> String {
   let result = read_snapshot(root, snapshot, None) catch {
     err => return "\{err}"
@@ -1237,6 +1245,55 @@ test "read: percent-encoded add.path is decoded before file access" {
     assert_eq(snapshot.files.length(), 0)
     assert_eq(snapshot.total_rows, 0L)
   }
+}
+
+///|
+test "actions: add and remove paths cannot escape the table root" {
+  let unsafe_paths = [
+    "../outside.parquet", "nested/../../outside.parquet", "/outside.parquet", "C:/outside.parquet",
+    "nested\\outside.parquet", "nested//outside.parquet", "nested/./outside.parquet",
+    "..", "bad\nname.parquet",
+  ]
+  for path in unsafe_paths {
+    let add_error = action_path_error("add", path)
+    assert_true(
+      add_error.contains("safe relative path"),
+      msg="unsafe add path was accepted: \{path}",
+    )
+    let remove_error = action_path_error("remove", path)
+    assert_true(
+      remove_error.contains("safe relative path"),
+      msg="unsafe remove path was accepted: \{path}",
+    )
+  }
+  assert_eq(action_path_error("add", "nested/file:stream.parquet"), "")
+}
+
+///|
+test "read: caller-supplied snapshots cannot escape the table root" {
+  let file : AddFile = {
+    path: "../outside.parquet",
+    partition_values: [],
+    size: 0L,
+    modification_time: 0L,
+    data_change: true,
+    stats: None,
+    has_deletion_vector: false,
+  }
+  let snapshot : Snapshot = {
+    version: 0,
+    protocol: default_protocol(),
+    metadata: empty_metadata(),
+    files: [file],
+    total_rows: 0L,
+    total_bytes: 0L,
+    ignored_actions: [],
+  }
+  let error = read_error_of("_build/test-tmp/snapshot-path-escape", snapshot)
+  assert_true(
+    error.contains("safe relative path"),
+    msg="read_snapshot did not reject an unsafe caller-supplied path: " + error,
+  )
 }
 
 ///|

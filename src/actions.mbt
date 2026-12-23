@@ -111,6 +111,18 @@ pub fn decode_action_path(encoded : String) -> String raise DeltaError {
 }
 
 ///|
+/// Delta action paths are relative to the table root. Validate the decoded
+/// path before it is stored in a snapshot or used for file access.
+fn validate_action_path(path : String) -> String raise DeltaError {
+  if !is_safe_relative_path(path) {
+    raise DeltaError::ParseError(
+      "action path must be a safe relative path under the table root",
+    )
+  }
+  path
+}
+
+///|
 /// Delta 规范要求 `add.path` / `remove.path` 按 URI path 成分做 percent-encoding。
 /// 这里采用 RFC 3986 的最小编码：只转义 unreserved（`A-Z a-z 0-9 - _ . ~`）之外的
 /// UTF-8 字节。不能把 `-` / `.` 转成 `%2D` / `%2E`——其它引擎会用字面路径匹配
@@ -145,7 +157,9 @@ pub fn encode_action_path(path : String) -> String {
 
 ///|
 pub fn parse_add(j : Json) -> AddFile raise DeltaError {
-  let path = decode_action_path(require_string(j, "path", "add"))
+  let path = validate_action_path(
+    decode_action_path(require_string(j, "path", "add")),
+  )
   let partition_values = match json_field(j, "partitionValues") {
     Some(pv) => json_object_pairs_nullable(pv)
     None => []
@@ -182,7 +196,9 @@ pub fn parse_add(j : Json) -> AddFile raise DeltaError {
 
 ///|
 pub fn parse_remove(j : Json) -> RemoveFile raise DeltaError {
-  let path = decode_action_path(require_string(j, "path", "remove"))
+  let path = validate_action_path(
+    decode_action_path(require_string(j, "path", "remove")),
+  )
   let deletion_timestamp = json_field_int64(j, "deletionTimestamp")
   let data_change = match json_field_bool(j, "dataChange") {
     Some(b) => b

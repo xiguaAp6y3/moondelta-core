@@ -2,6 +2,12 @@
 
 本项目遵循语义化版本；格式参考 Keep a Changelog。
 
+## [Unreleased]
+
+### Fixed
+
+- Delta 日志与 Checkpoint 中的文件路径在 percent 解码后会校验为表目录内的相对路径，拒绝绝对路径、URI scheme 前缀、`.` / `..` 段、反斜杠、重复分隔符与控制字符。读取时再次验证公开 `Snapshot` 中的路径，并拒绝通过现存符号链接组件打开数据文件。
+
 ## [0.5.0] - 2026-12-21
 
 > **SemVer 说明**：本版本包含三处公开类型签名调整（`AddFile.partition_values`、`ScanFilter.partitions`、`ColumnPredicate.value`），按语义化版本升至 **0.5.0**。双平台 GitHub Actions CI 已通过：`run 50825164834`（`246d854`）与 `run 50826671635`（`99e8df6`）。
