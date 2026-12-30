@@ -17,3 +17,5 @@ source = "src"
 import {
   "moonbitlang/x@0.5.5",
 }
+
+preferred_target = "native"

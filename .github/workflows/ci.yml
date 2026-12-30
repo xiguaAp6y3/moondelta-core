@@ -38,8 +38,8 @@ jobs:
       - name: Check S5 harness self-consistency
         run: python3 artifacts/acceptance/powerloss/selfcheck.py
 
-      - name: Test
-        run: moon test --target native
+      - name: Test with the module default (Native)
+        run: moon test --deny-warn
 
       - name: Build CLI
         run: moon build --target native src/cmd/delta
@@ -134,8 +134,8 @@ jobs:
       - name: Check
         run: moon check --target native --deny-warn
 
-      - name: Test
-        run: moon test --target native
+      - name: Test with the module default (Native)
+        run: moon test --deny-warn
 
       - name: Build transaction test worker and CLI
         run: moon build --target native src/examples/atomic_commit_worker src/cmd/delta

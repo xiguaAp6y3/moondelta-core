@@ -6,7 +6,7 @@ A Delta Lake transaction-log and Parquet table-format implementation in MoonBit.
 
 The project targets a deliberately bounded subset of the Delta Transaction Log Protocol: reader version 1 and writer version 2 for tables whose required features and physical types are supported here. Fixture-based interoperability with delta-rs and DuckDB is evidence for those fixtures, not a claim of complete compatibility with every standard Delta table.
 
-The current release version is **0.5.0** (December 21, 2026; supersedes the historical **0.4.0** release from November 12, 2026, whose consumer verification is archived in [`artifacts/acceptance/mooncakes-0.4.0/README.md`](artifacts/acceptance/mooncakes-0.4.0/README.md)). It targets `moonc >= 1.0.0-rc2` (verified with zero errors and zero warnings on `moonc v1.0.0-rc2+ca74ebe6d`) and adds null/empty-string partition handling (including 3-level Parquet checkpoints) plus exact `Int64` JSON/stats/pruning support, with breaking API refinements documented in [CHANGELOG](CHANGELOG.md). See the [Chinese project proposal](申报书.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
+The current release version is **0.5.0** (December 21, 2026; supersedes the historical **0.4.0** release from November 12, 2026, whose consumer verification is archived in [`artifacts/acceptance/mooncakes-0.4.0/README.md`](artifacts/acceptance/mooncakes-0.4.0/README.md)). It adds null/empty-string partition handling (including 3-level Parquet checkpoints) plus exact `Int64` JSON/stats/pruning support, with breaking API refinements documented in [CHANGELOG](CHANGELOG.md). See the [Chinese project proposal](申报书.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
 
 ## Current Status
 
@@ -20,9 +20,9 @@ The **0.5.0** release includes:
 - A dry-run-first recovery API. Automatic cleanup is restricted to explicitly managed tables and files whose transaction ownership and lack of historical references can be established.
 - POSIX `flock` and Windows `LockFileEx` maintenance locks. The lock primitives have same-process multithread contention tests; concurrent full write workflows from multiple threads in one process are outside the support contract. Callers must serialize writes to the same table.
 
-The latest CI run for default-branch commit `e39ff3f` passed both Linux and Windows jobs on `moonc v1.0.0-rc2+ca74ebe6d` ([run 50837145071](https://github.com/xiguaAp6y3/moondelta-core/actions/runs/50837145071)). It covered native/js/wasm zero-warning checks, formatting, 68 unit tests, builds, fixture interop, verifier gap checks, POSIX lock and recovery matrices, and the Windows transaction matrix. Earlier successful CI runs include `246d854` ([run 50825164834](https://github.com/xiguaAp6y3/moondelta-core/actions/runs/50825164834)) and `99e8df6` ([run 50826671635](https://github.com/xiguaAp6y3/moondelta-core/actions/runs/50826671635)).
+[Main branch CI](https://github.com/xiguaAp6y3/moondelta-core/actions/workflows/ci.yml?query=branch%3Amain) covers Linux and Windows. Both jobs passed for [`528307f`](https://github.com/xiguaAp6y3/moondelta-core/actions/runs/51265343164), including the two path validation regression tests.
 
-The current source adds two path-safety regression tests and passes all 70 unit tests locally. On `2026-12-22`, the Windows worktree also passed `interop_null_bigint.py --verify` (40/40 exact `big-int64` scans), written `Int64` boundary readback with `delta-rs` and DuckDB, `d2_verify.py` (17/17), `d3_verify.py` (40/40), and `all_types_verify.py`. DuckDB's all-types timestamp check is skipped because this environment lacks the optional `pytz` dependency. Windows CI validates the Windows transaction and recovery contract, not power-loss durability.
+With `moonc v1.0.0-rc3+59b6157b9` on Windows, all 70 tests passed using `moon test`. Native, JS and Wasm checks passed with warnings treated as errors. On `2026-12-22`, the Windows worktree also passed `interop_null_bigint.py --verify` (40/40 exact `big-int64` scans), written `Int64` boundary readback with `delta-rs` and DuckDB, `d2_verify.py` (17/17), `d3_verify.py` (40/40), and `all_types_verify.py`. DuckDB's all-types timestamp check is skipped because this environment lacks the optional `pytz` dependency. Windows CI validates the Windows transaction and recovery contract, not power-loss durability.
 
 ## Power-Loss Model Evidence
 
@@ -34,7 +34,7 @@ Evidence and exact environment details: [`artifacts/acceptance/powerloss/ci-2026
 
 ## Quick Start
 
-Requirements: the MoonBit toolchain (`moonc >= 1.0.0-rc2`; verified with `moonc v1.0.0-rc2+ca74ebe6d`, zero warnings).
+Use `moonc >= 1.0.0-rc3` and a native C toolchain. Check the compiler version with `moon version --all`. The repository defaults to Native because transaction tests require OS file locks, atomic writes and system randomness.
 
 Install version 0.5.0:
 
@@ -45,8 +45,9 @@ moon add xiguaAp6y3/moondelta-core@0.5.0
 To run the unit tests, runnable examples, and CLI from a repository checkout:
 
 ```bash
-moon check --target native --deny-warn
-moon test --target native
+moon check --deny-warn
+moon build
+moon test
 
 # Runnable example: inspect and read the COVID-19 Delta fixture
 moon run --target native src/examples/read_covid
